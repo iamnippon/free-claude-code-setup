@@ -1,0 +1,49 @@
+# LiteLLM translator for claude-free. Listens on 127.0.0.1:4000 only.
+# Model names below are what Claude Code asks for (/model <name>).
+model_list:
+  # --- Gemini (Google AI Studio free tier) ---
+  - model_name: gemini-flash
+    litellm_params: {model: gemini/gemini-flash-latest, api_key: os.environ/GEMINI_API_KEY, timeout: 60, stream_timeout: 30, max_retries: 0}
+  - model_name: gemini-lite
+    litellm_params: {model: gemini/gemini-flash-lite-latest, api_key: os.environ/GEMINI_API_KEY}
+  - model_name: gemma
+    litellm_params: {model: gemini/gemma-4-31b-it, api_key: os.environ/GEMINI_API_KEY}
+  # --- OpenRouter (free models only) ---
+  - model_name: openrouter-free
+    litellm_params: {model: openrouter/openrouter/free, api_key: os.environ/OPENROUTER_API_KEY}
+  - model_name: nemotron-ultra
+    litellm_params: {model: openrouter/nvidia/nemotron-3-ultra-550b-a55b:free, api_key: os.environ/OPENROUTER_API_KEY}
+  - model_name: nemotron-fast
+    litellm_params: {model: openrouter/nvidia/nemotron-3.5-lightning:free, api_key: os.environ/OPENROUTER_API_KEY}
+
+  # --- Groq (free tier; fast but small per-minute token limit) ---
+  - model_name: groq-oss-120b
+    litellm_params: {model: groq/openai/gpt-oss-120b, api_key: os.environ/GROQ_API_KEY}
+  - model_name: groq-oss-20b
+    litellm_params: {model: groq/openai/gpt-oss-20b, api_key: os.environ/GROQ_API_KEY}
+
+  # --- Offline (Ollama on this laptop). Thinking is switched off by usage_logger.py for speed ---
+  - model_name: local-qwen
+    litellm_params: {model: anthropic/qwen3.5:9b, api_base: "http://localhost:11434", api_key: ollama, timeout: 1800}
+  - model_name: local-gpt-oss
+    litellm_params: {model: anthropic/gpt-oss:20b, api_base: "http://localhost:11434", api_key: ollama, timeout: 1800}
+
+litellm_settings:
+  callbacks: usage_logger.usage_logger_instance   # writes ~/.claude-free/usage.log
+  drop_params: true          # ignore Claude-only options other providers don't support
+  telemetry: false
+  num_retries: 1
+  request_timeout: 300
+
+router_settings:
+  allowed_fails: 1
+  cooldown_time: 60          # skip a provider for 60s after it fails/overloads
+  fallbacks:   # only models that handle full-size Claude Code requests
+    - {gemini-lite: [nemotron-ultra, openrouter-free, nemotron-fast]}
+    - {nemotron-ultra: [gemini-lite, openrouter-free, nemotron-fast]}
+    - {openrouter-free: [gemini-lite, nemotron-fast]}
+    - {nemotron-fast: [gemini-lite, openrouter-free]}
+    - {gemini-flash: [gemini-lite, nemotron-ultra, openrouter-free]}
+    - {gemma: [gemini-lite, openrouter-free]}
+    - {groq-oss-120b: [gemini-lite, nemotron-ultra, openrouter-free]}
+    - {groq-oss-20b: [gemini-lite, nemotron-fast, openrouter-free]}

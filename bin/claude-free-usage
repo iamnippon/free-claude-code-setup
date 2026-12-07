@@ -1,0 +1,270 @@
+#!/usr/bin/env python3
+"""Show today's free-model usage for claude-free.
+
+Counts come from ~/.claude-free/usage.log (written by the translator for every
+request). Limits are estimates from ~/.claude-free/limits.json.
+Default: a short, simple summary. Add --details for the full table.
+Live lookups (skip with --no-live): OpenRouter spend (free, uses no quota) and
+Groq's remaining daily requests (uses 1 tiny Groq request per Groq model).
+"""
+import datetime as dt
+import json
+import os
+import sys
+import urllib.error
+import urllib.request
+from zoneinfo import ZoneInfo
+
+HOME = os.path.expanduser("~")
+LOG = os.path.join(HOME, ".claude-free", "usage.log")
+LIMITS = os.path.join(HOME, ".claude-free", "limits.json")
+KEYS = os.path.join(HOME, ".claude-free")
+LIVE = "--no-live" not in sys.argv
+
+now = dt.datetime.now().astimezone()
+
+
+def window_start(provider):
+    if provider == "gemini":
+        pt = now.astimezone(ZoneInfo("America/Los_Angeles"))
+        return pt.replace(hour=0, minute=0, second=0, microsecond=0)
+    if provider == "openrouter":
+        u = now.astimezone(dt.timezone.utc)
+        return u.replace(hour=0, minute=0, second=0, microsecond=0)
+    return now - dt.timedelta(hours=24)  # groq and anything else: last 24 h
+
+
+def read_log():
+    rows = []
+    for path in (LOG + ".1", LOG):
+        try:
+            with open(path) as f:
+                for line in f:
+                    try:
+                        r = json.loads(line)
+                        r["_t"] = dt.datetime.fromisoformat(r["t"]).astimezone()
+                        rows.append(r)
+                    except Exception:
+                        pass
+        except FileNotFoundError:
+            pass
+    return rows
+
+
+def key(name):
+    try:
+        return open(os.path.join(KEYS, name + "-key")).read().strip()
+    except OSError:
+        return ""
+
+
+def short(model):
+    return model.split("/")[-1].replace(":free", "")
+
+
+def status(used, limit, hit_429_recent):
+    if hit_429_recent:
+        return "USED UP (until reset)"
+    if not limit:
+        return "no limit info"
+    pct = used / limit
+    if pct >= 0.9:
+        return "nearly used up"
+    if pct >= 0.7:
+        return "getting low"
+    return "plenty left"
+
+
+def live_openrouter():
+    k = key("openrouter")
+    if not k:
+        return "no key"
+    try:
+        r = urllib.request.Request("https://openrouter.ai/api/v1/key", headers={"Authorization": f"Bearer {k}", "User-Agent": "claude-free-usage/1.0"})
+        d = json.load(urllib.request.urlopen(r, timeout=15))["data"]
+        return f"spent ${d.get('usage', 0)} of ${d.get('limit')} limit (free tier: {d.get('is_free_tier')})"
+    except Exception as e:
+        return f"lookup failed ({type(e).__name__})"
+
+
+def live_groq(model):
+    k = key("groq")
+    if not k:
+        return None
+    body = json.dumps({"model": model, "max_tokens": 1, "messages": [{"role": "user", "content": "hi"}]}).encode()
+    r = urllib.request.Request("https://api.groq.com/openai/v1/chat/completions", body,
+                               {"Authorization": f"Bearer {k}", "content-type": "application/json", "User-Agent": "claude-free-usage/1.0"})
+    try:
+        resp = urllib.request.urlopen(r, timeout=20)
+        h = resp.headers
+    except urllib.error.HTTPError as e:
+        h = e.headers
+    except Exception:
+        return None
+    lim, rem = h.get("x-ratelimit-limit-requests"), h.get("x-ratelimit-remaining-requests")
+    return (int(lim), int(rem), h.get("x-ratelimit-reset-requests", "")) if lim and rem else None
+
+
+def journal_since(start):
+    """Provider limit messages from the translator's own log (systemd journal)."""
+    import re, subprocess
+    try:
+        txt = subprocess.run(["journalctl", "--user", "-u", "claude-free-proxy", "--no-pager", "-o", "cat",
+                              "--since", start.astimezone().strftime("%Y-%m-%d %H:%M:%S")],
+                             capture_output=True, text=True, timeout=20).stdout
+    except Exception:
+        return {"or_daily": 0, "gemini_zero": set(), "gemini_exhausted": 0}
+    return {
+        "or_daily": txt.count("free-models-per-day"),
+        "gemini_zero": set(m for q, m in re.findall(r"(\w*PerDay\w*)[^\n]{0,400}?model[\"': ]+([\w.\-]+)", txt) if "CachedContent" not in q),
+        "gemini_exhausted": txt.count("RESOURCE_EXHAUSTED"),
+    }
+
+
+def next_reset(provider):
+    """Next reset time, shown in your local time."""
+    if provider == "gemini":
+        pt = now.astimezone(ZoneInfo("America/Los_Angeles"))
+        nxt = (pt + dt.timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
+    else:  # openrouter
+        u = now.astimezone(dt.timezone.utc)
+        nxt = (u + dt.timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
+    loc = nxt.astimezone()
+    day = "today" if loc.date() == now.date() else "tomorrow"
+    return f"{loc.strftime('%-I:%M %p').lower()} {day}", loc
+
+
+def simple_view():
+    rows = read_log()
+    lines = []
+    w = lines.append
+    w(f"FREE AI USAGE   -   {now.strftime('%-I:%M').lower()} {now.strftime('%p').lower()}, {now.strftime('%d %b')}")
+    w("")
+    usable = []
+    resets = []
+
+    # --- Google Gemini (default model: Flash-Lite) ---
+    g_start = window_start("gemini")
+    g_rows = [r for r in rows if r.get("provider") == "gemini" and r["_t"] >= g_start]
+    g_ok = sum(1 for r in g_rows if r["ok"])
+    j = journal_since(g_start)
+    lite_names = {"gemini-3.5-flash-lite", "gemini-flash-lite-latest"}
+    lite_quota = [r["_t"] for r in g_rows if "lite" in r["model"] and not r["ok"] and "daily-limit" in (r.get("err") or "")]
+    lite_ok = [r["_t"] for r in g_rows if "lite" in r["model"] and r["ok"]]
+    g_used_up = bool(lite_quota) and (not lite_ok or max(lite_quota) > max(lite_ok))
+    when, t = next_reset("gemini")
+    if g_used_up:
+        w(f"  Google Gemini        NO    Used up for today.  Back at {when}")
+        resets.append((t, "Google Gemini", when))
+    else:
+        w(f"  Google Gemini        YES   Working  ({g_ok} requests used today)")
+        usable.append("Google Gemini")
+
+    # --- OpenRouter (incl. NVIDIA Nemotron) ---
+    o_start = window_start("openrouter")
+    o_ok = sum(1 for r in rows if r.get("provider") == "openrouter" and r["ok"] and r["_t"] >= o_start)
+    o_lim = (json.load(open(LIMITS)).get("openrouter", {}).get("daily_requests", 50) if os.path.exists(LIMITS) else 50)
+    o_used_up = journal_since(o_start)["or_daily"] > 0
+    when, t = next_reset("openrouter")
+    if o_used_up:
+        w(f"  OpenRouter/NVIDIA    NO    Used up for today.  Back at {when}")
+        resets.append((t, "OpenRouter/NVIDIA", when))
+    else:
+        left = max(o_lim - o_ok, 0)
+        note = "Working" if left > 10 else "Almost used up"
+        w(f"  OpenRouter/NVIDIA    YES   {note}  (about {left} of {o_lim} requests left today)")
+        usable.append("OpenRouter/NVIDIA")
+
+    # --- Groq (small jobs only) ---
+    g = live_groq("openai/gpt-oss-20b") if LIVE else None
+    left = f"{g[1]} of {g[0]} left" if g else "limit unknown"
+    w(f"  Groq                 SMALL Only small background jobs  ({left})")
+
+    w("")
+    w("WHAT TO USE NOW")
+    if usable:
+        w(f"  -> Claude Free should work (using {' and '.join(usable)}).")
+    else:
+        first = min(resets)[2] if resets else "later"
+        w("  -> Claude Free WON'T work right now - its free limits are used up.")
+        w("     Use Claude Pro, or Offline / Quick offline chat.")
+        w(f"     Claude Free works again at {first}.")
+    w("")
+    w("  Claude Pro: type /usage inside Claude Pro to see its limit.")
+    w("  Offline:    no limit.")
+    print("\n".join(lines))
+
+
+if "--details" not in sys.argv:
+    simple_view()
+    sys.exit(0)
+
+
+limits = json.load(open(LIMITS)) if os.path.exists(LIMITS) else {}
+rows = read_log()
+out = []
+p = out.append
+p(f"Free model usage  -  {now.strftime('%d %b %Y, %H:%M')}  (counted on this laptop)")
+first = min((r["_t"] for r in rows), default=None)
+if first:
+    p(f"Counting since {first.strftime('%d %b %H:%M')} (when usage tracking was added).")
+p("")
+
+for prov, title in (("gemini", "GOOGLE GEMINI"), ("openrouter", "OPENROUTER (incl. NVIDIA Nemotron)"), ("groq", "GROQ")):
+    lim_cfg = limits.get(prov, {})
+    start = window_start(prov)
+    win = [r for r in rows if r.get("provider") == prov and r["_t"] >= start]
+    p(f"== {title}   (resets: {lim_cfg.get('resets', '?')})")
+    models = sorted({r["model"] for r in win})
+    if not models:
+        p("   no requests in the current period")
+    for m in models:
+        mr = [r for r in win if r["model"] == m]
+        ok = sum(1 for r in mr if r["ok"])
+        fail = len(mr) - ok
+        busy = sum(1 for r in mr if not r["ok"] and r.get("err", "").startswith(("503", "500", "502", "504")))
+        quota = [r for r in mr if not r["ok"] and "daily-limit" in r.get("err", "")]
+        last_ok = max((r["_t"] for r in mr if r["ok"]), default=None)
+        hit = bool(quota) and (last_ok is None or max(r["_t"] for r in quota) > last_ok)
+        toks = sum((r.get("in") or 0) + (r.get("out") or 0) for r in mr)
+        if prov == "gemini":
+            limit = lim_cfg.get("per_model", {}).get(short(m), 0)
+        else:
+            limit = lim_cfg.get("daily_requests", 0)
+        lim_txt = f"~{limit}" if limit else "?"
+        p(f"   {short(m):<28} {ok:>4} ok / {lim_txt:<6} {fail:>3} failed ({busy} busy, {len(quota)} quota)  {toks:>9,} tokens   -> {status(ok, limit, hit)}")
+    j = journal_since(start)
+    if prov == "gemini":
+        if j["gemini_zero"]:
+            p(f"   Google says DAILY free limit reached for: {', '.join(sorted(j['gemini_zero']))}")
+        elif j["gemini_exhausted"]:
+            p(f"   Google reported 'quota exhausted' {j['gemini_exhausted']} time(s) since the reset (often per-minute; wait a minute)")
+    if prov == "openrouter":
+        total = sum(1 for r in win if r["ok"])
+        lim = lim_cfg.get("daily_requests", 0)
+        used_up = j["or_daily"] > 0
+        p(f"   all OpenRouter free models together: {total} ok / ~{lim}   -> {status(total, lim, used_up)}")
+        if used_up:
+            p("   OpenRouter says: daily free limit reached ('free-models-per-day') - resets at midnight UTC")
+        if LIVE:
+            p(f"   live: {live_openrouter()}")
+    if prov == "groq" and LIVE:
+        for gm in ("openai/gpt-oss-20b", "openai/gpt-oss-120b"):
+            g = live_groq(gm)
+            if g:
+                p(f"   live: {short(gm)}: {g[1]} of {g[0]} requests left (rolling 24 h)")
+    p(f"   check online: {lim_cfg.get('check_url', '-')}")
+    p("")
+
+today = now.replace(hour=0, minute=0, second=0, microsecond=0)
+oks = [r["_t"] for r in rows if r["ok"]]
+cool = sum(1 for r in rows if r["_t"] >= today and "RouterRateLimit" in (r.get("err") or "")
+           and not any(abs((t - r["_t"]).total_seconds()) <= 5 for t in oks))  # not rescued by a fallback
+if cool:
+    p(f"== TRANSLATOR: {cool} request(s) today found every model temporarily blocked (busy or out of quota).")
+    p("   If this keeps happening, the free providers are used up for today: use 'claude' (Pro) or offline.")
+    p("")
+p("ok = answered.  busy = provider overloaded (doesn't use quota; claude-free switched")
+p("automatically).  quota = provider said limit reached.  Limits marked ~ are estimates")
+p("(edit ~/.claude-free/limits.json).  Pro plan: type /usage inside 'claude'.  Offline: unlimited.")
+print("\n".join(out))

@@ -1,0 +1,8 @@
+*-key
+*.key
+.env
+*.log
+usage.log*
+venv/
+__pycache__/
+*.bak

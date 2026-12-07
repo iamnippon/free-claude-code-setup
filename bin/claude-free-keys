@@ -1,0 +1,24 @@
+#!/bin/bash
+# Add or change your free API keys for claude-free. Keys are saved only on this
+# computer, in ~/.claude-free/<provider>-key (readable by you only).
+K="$HOME/.claude-free"; mkdir -p "$K"; chmod 700 "$K"
+ask() {  # provider, label, url
+  local f="$K/$1-key" state="not set"
+  [ -s "$f" ] && state="saved"
+  echo
+  echo "$2  (currently: $state)"
+  echo "  Free key: $3"
+  read -rsp "  Paste key (input hidden), or press Enter to keep/skip: " KEY < /dev/tty; echo
+  KEY="$(printf '%s' "$KEY" | tr -d '[:space:]')"
+  if [ -n "$KEY" ]; then
+    (umask 077; printf '%s' "$KEY" > "$f"); echo "  saved (${#KEY} characters)"
+  fi
+  unset KEY
+}
+echo "Free AI keys for claude-free. Use at least one; more keys = more free requests per day."
+ask gemini     "Google Gemini (recommended, default model)" "https://aistudio.google.com/apikey"
+ask openrouter "OpenRouter (NVIDIA Nemotron + other free models; set a \$0 credit limit)" "https://openrouter.ai/settings/keys"
+ask groq       "Groq (very fast, small jobs)" "https://console.groq.com/keys"
+if systemctl --user is-enabled claude-free-proxy >/dev/null 2>&1; then
+  systemctl --user restart claude-free-proxy && echo && echo "Translator restarted with the new keys."
+fi

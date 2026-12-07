@@ -1,0 +1,23 @@
+{
+  "_note": "Approximate FREE daily request limits. Providers change these; edit the numbers if you learn better ones. 0 = unknown.",
+  "openrouter": {
+    "daily_requests": 50,
+    "resets": "midnight UTC",
+    "check_url": "https://openrouter.ai/activity"
+  },
+  "gemini": {
+    "per_model": {
+      "gemini-flash-latest": 0,
+      "gemini-flash-lite-latest": 1000,
+      "gemma-4-31b-it": 0
+    },
+    "resets": "midnight US Pacific time",
+    "check_url": "https://aistudio.google.com  (Dashboard -> Usage)",
+    "_note": "gemini-flash-latest showed 'limit=0' (no free quota) on a free key (Dec 2026)"
+  },
+  "groq": {
+    "daily_requests": 1000,
+    "resets": "rolling 24 hours",
+    "check_url": "https://console.groq.com/settings/limits"
+  }
+}
