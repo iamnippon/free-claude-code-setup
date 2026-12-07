@@ -20,6 +20,9 @@ Explain things simply: the user may not be technical.
 
 ## 1. Check the computer
 
+Minimum: Ubuntu 24.04+/Debian 13+ 64-bit, 4 GB RAM, 3 GB free disk, internet, one free key.
+Offline mode: 16 GB RAM (about 8 GB free) and +7 GB disk; the big model needs 24 GB RAM and +13 GB disk.
+
 ```bash
 cat /etc/os-release | head -2      # Ubuntu 24.04+ or Debian 13+ (others: install packages by hand)
 free -g | head -2                  # offline mode wants 14+ GB total RAM

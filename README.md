@@ -1,45 +1,98 @@
-# Free Claude Code Setup: Pro, Free and Offline
+# Free Claude Code: Pro, Free and Offline
 
-Use **Claude Code** with **free AI models** (Google Gemini, NVIDIA Nemotron, Groq) and **offline models** (Ollama). Your **Claude Pro** login stays separate and untouched, so you save Pro usage for important work.
+Use **Claude Code** (the AI coding assistant) with **free AI models** from Google Gemini, NVIDIA and Groq, or completely **offline**. Your **Claude Pro** login stays separate, so you can save Pro for important work.
 
-> Unofficial community setup, not made by or affiliated with Anthropic. Claude Code is Anthropic's tool; this only connects it to other providers' free models.
+- ✅ **Free models** with automatic switching when one is busy or used up
+- ✅ **Offline mode**: no internet, your code stays on your computer
+- ✅ **Claude Launcher** app: click, choose, start. No typing commands
+- ✅ **Usage meter**: shows how much free usage is left today
+- ✅ **One-line install.** Everyone uses their **own** free keys; nothing is shared
 
-| Command | Models | Speed | Cost |
+> Unofficial community setup, not made by or affiliated with Anthropic.
+
+---
+
+## 1. Will it work on my computer?
+
+| | Free mode (online) | Offline mode | Offline "big" model |
 |---|---|---|---|
-| `claude` | Claude (your Pro plan) | Fast | Your subscription |
-| `claude-free` | Gemini + NVIDIA Nemotron + Groq free models, **auto-fallback** | Fast (seconds) | **Free**, daily limits per provider |
-| `claude-free-direct` | OpenRouter only (backup if the translator is down) | Fast | Free, ~50 requests/day |
-| `claude-local` | qwen3.5:9b **on your computer** | Slow at first (1–2 min), small tasks | **Free**, no internet |
-| `claude-local-big` | gpt-oss:20b on your computer | Slower, needs ~16 GB RAM | Free |
+| **System** | Ubuntu 24.04+ or Debian 13+ (64-bit) | same | same |
+| **Processor** | 64-bit Intel or AMD | 4+ cores (Intel Core i5 / Ryzen 5 or better) | 4+ cores |
+| **Memory (RAM)** | **4 GB** minimum | **16 GB** (needs ~8 GB free) | **24 GB** (needs ~15 GB free) |
+| **Free disk space** | **3 GB** | +7 GB | +13 GB |
+| **Internet** | Needed | Only for installing | Only for installing |
+| **Graphics card** | Not needed | Not needed (a GPU makes it much faster) | Not needed |
+| **Accounts** | One free key: Google, OpenRouter or Groq | none | none |
 
-Plus a **Claude Launcher** app: click it, pick Free / Pro / Offline, pick a model and a project folder, and Claude Code opens. It also shows **how much free usage is left today**.
+The Claude Launcher app works on the normal Ubuntu (GNOME) desktop. On other desktops, use the commands in a terminal.
 
-## Install: one line
+<sub>Tested on a laptop with an Intel Core i5-1035G1, 24 GB RAM and no graphics card: free models answer in seconds; offline takes 1–2 minutes for the first reply.</sub>
 
-Works on **Ubuntu 24.04+ / Debian 13+**. Open a terminal and paste:
+---
+
+## 2. Get your free key(s) (5 minutes)
+
+You need **at least one**. More keys mean more free use per day.
+
+| Provider | Get a free key here | Notes |
+|---|---|---|
+| ⭐ **Google Gemini** (recommended) | https://aistudio.google.com/apikey | Sign in with Google → **Create API key** |
+| **OpenRouter** (NVIDIA models) | https://openrouter.ai/settings/keys | Sign up → **Create key** → set its **credit limit to 0** so it can never charge you |
+| **Groq** (very fast) | https://console.groq.com/keys | Sign up → **Create API Key** |
+
+None of them need a credit card. Keep your keys private and never post them online.
+
+---
+
+## 3. Install (about 10 minutes)
+
+**Step 1.** Open the **Terminal**: press <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>T</kbd>.
+
+**Step 2.** Copy this line, paste it into the Terminal with <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd>, and press <kbd>Enter</kbd>:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/iamnippon/free-claude-code-setup/main/setup.sh | bash
 ```
 
-The installer:
-1. Installs Claude Code if you don't have it, plus a small local "translator" (LiteLLM) that lets Claude Code talk to free models.
-2. Asks for **your own free keys**. Paste at least one; the input is hidden.
-   - **Google Gemini** (recommended): https://aistudio.google.com/apikey
-   - **OpenRouter** (NVIDIA Nemotron and other free models): https://openrouter.ai/settings/keys. Set its credit limit to **$0** so it can never charge you.
-   - **Groq** (very fast): https://console.groq.com/keys
-3. Adds the commands and the **Claude Launcher** app.
-4. Optionally installs **offline mode** (Ollama + qwen3.5:9b, about 7 GB).
+**Step 3.** Answer the questions:
+- **Password:** type your computer password. Nothing shows while you type; that's normal.
+- **Keys:** paste each key you made, with <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd>, then press <kbd>Enter</kbd>. The key stays hidden. Press <kbd>Enter</kbd> to skip any you don't have.
+- **Offline mode?** Answer **Y** if you have 16 GB RAM or more, otherwise **N**.
 
-Then open a **new** terminal, go to a project folder and run `claude-free`, or open **Claude Launcher** from the app menu.
+**Step 4.** When it says **Done!**, close the Terminal.
 
-- **Keys:** stored only on your computer (`~/.claude-free/*-key`, readable by you only). They are never uploaded or shared. To add or change keys later, run `claude-free-keys`.
-- **Update:** run the same install line again.
-- **Remove:** `~/free-claude-code-setup/uninstall.sh`
+That's all. ✅
 
-## 🤖 Let any AI set it up for you
+---
 
-Copy this into **ChatGPT, Claude, Gemini or any AI assistant**:
+## 4. How to use it
+
+**Easiest:** press the <kbd>Super</kbd> (Windows-logo) key, type **Claude Launcher**, and open it.
+1. Choose **Claude Free**, **Pro** or **Offline**.
+2. Choose a model. The default is fine.
+3. Choose your project folder.
+
+Claude Code opens, ready to use.
+
+**Or in a terminal**, inside your project folder:
+
+| Command | What it uses | Cost |
+|---|---|---|
+| `claude-free` | Free models (Gemini, NVIDIA, Groq), auto-switching | Free |
+| `claude` | Your Claude Pro plan | Your subscription |
+| `claude-local` | Offline model on your computer | Free |
+| `claude-free-usage` | Shows the free usage left today | — |
+| `claude-free-keys` | Add or change your free keys | — |
+
+**Save your Pro usage:** start with `claude-free`. If it gets stuck on something hard, open a **new** session with `claude` (Pro).
+
+**Privacy:** free providers may learn from what you send. For private or client code, use `claude` (Pro) or `claude-local` (offline).
+
+---
+
+## 🤖 Need help? Ask any AI
+
+Copy this message into **ChatGPT, Claude, Gemini or any AI chat**:
 
 > Help me install and set up this free Claude Code setup on my Linux computer, step by step.
 > Follow the guide at https://github.com/iamnippon/free-claude-code-setup/blob/main/AGENTS.md
@@ -47,66 +100,48 @@ Copy this into **ChatGPT, Claude, Gemini or any AI assistant**:
 
 AI coding tools such as Claude Code, Codex, Cursor and Gemini CLI read [`AGENTS.md`](AGENTS.md) automatically when you open this folder.
 
-## Free models
+---
 
-Switch models inside `claude-free` with `/model <name>`, list them with `claude-free-models`, or start with one: `CLAUDE_FREE_MODEL=nemotron-ultra claude-free`.
-
-| Rating | `/model …` | Best for | Notes |
-|---|---|---|---|
-| ✅ Good: heavy + light | `gemini-lite` (default) | Everything | Google Flash-Lite. Most reliable |
-| ✅ Good: heavy work | `nemotron-ultra` | Big changes, hard bugs | NVIDIA 550B, the strongest. Sometimes busy |
-| ✅ Good: light work | `nemotron-fast` | Quick edits, questions | NVIDIA via OpenRouter |
-| ✅ Good: light work | `openrouter-free` | Quick edits, questions | Any free model; quality varies |
-| ⚠️ Small jobs only | `groq-oss-20b`, `groq-oss-120b` | Background jobs (used automatically) | Too small for real tasks on the free tier |
-| ⚠️ Small jobs only | `gemma` | — | Free per-minute limit too small |
-| ❌ Avoid | `gemini-flash` | — | Tiny free limit; switches to `gemini-lite` |
-
-If a model is busy or out of quota, `claude-free` **automatically tries the next good one**: `gemini-lite` → `nemotron-ultra` → `openrouter-free` → `nemotron-fast`.
-
-The models above were tested in December 2026. Free models change often: edit `~/.local/share/claude-free-proxy/config.yaml` to add or swap them.
-
-## How much free usage is left?
-
-Open **Claude Launcher → Free usage left today**, or run `claude-free-usage` (add `--details` for the full table).
-
-| Provider | Free limit (approx.) | Resets |
-|---|---|---|
-| OpenRouter (incl. Nemotron) | ~50 requests/day, all free models together | Midnight UTC |
-| Gemini Flash-Lite | Set by Google; varies | Midnight US Pacific |
-| Groq | 1,000 requests/day, small requests only | Rolling 24 h |
-
-One Claude Code task can use 10–50 requests. When everything is used up, switch to `claude` (Pro) or `claude-local` until the reset. More keys mean more free requests.
-
-## Saving your Pro usage
-
-1. Start a task in `claude-free`.
-2. If the free model gets stuck, switch to `claude` (Pro). **Start a new session**; don't switch providers in the middle of one.
-3. Use Pro for planning, tricky bugs and big changes. Use free models for simple edits and boilerplate.
-
-## Rules that keep Pro safe
-
-- Each command has its own settings folder: Pro `~/.claude`, free `~/.claude-free`, offline `~/.claude-local`.
-- Never put `ANTHROPIC_*` settings in `~/.bashrc` directly or in `~/.claude/settings.json`.
-- **Privacy:** free providers may use what you send to improve their models. Don't use `claude-free` for confidential or client code; use `claude` (Pro) or `claude-local` (offline) for that.
-
-## Quick fixes
+## Common problems
 
 | Problem | Fix |
 |---|---|
-| `claude-free` hangs or says "overloaded" | Press Esc, then `/model gemini-lite` or `/model openrouter-free`, or try again later |
-| `claude-free` can't connect | `systemctl --user restart claude-free-proxy`; meanwhile use `claude-free-direct` |
-| `429` / rate limit / quota exceeded | That provider's daily free limit is reached. Fallback usually handles it; otherwise use `claude` or `claude-local`, or wait for the reset |
-| `401` / invalid key | Make a new key, then run `claude-free-keys` |
-| `claude` (Pro) asks to log in | Run `claude`, then `/login`. Check that `~/.claude/settings.json` has no `ANTHROPIC_*` lines |
-| `claude-local` slow | The first reply takes 1–2 minutes on a CPU. Close big apps and keep the laptop plugged in |
-| Computer slow after offline use | `ollama stop qwen3.5:9b` frees the memory |
+| `claude-free: command not found` | Close the Terminal and open a new one |
+| Says "overloaded" or hangs | Press <kbd>Esc</kbd>, type `/model gemini-lite`, and try again |
+| "Can't connect" | Run `systemctl --user restart claude-free-proxy` |
+| `429`, "quota" or "limit" | Today's free use is finished. Use `claude` (Pro) or `claude-local`, or wait for the reset (`claude-free-usage` shows when) |
+| `401` or "invalid key" | Make a new key, then run `claude-free-keys` |
+| Offline is very slow | Normal on a laptop: the first reply takes 1–2 minutes. Close Chrome and keep it plugged in |
 
-More fixes are in [AGENTS.md](AGENTS.md#troubleshooting).
+More problems and fixes: [AGENTS.md](AGENTS.md#troubleshooting).
 
-## How it works
+---
 
-Claude Code can talk to any server that speaks the Anthropic API (`ANTHROPIC_BASE_URL`). `claude-free` points it at a small **LiteLLM** translator on `127.0.0.1:4000`. The translator forwards each request to Gemini, OpenRouter, Groq or Ollama, and moves to the next provider when one is busy. It also logs request counts (never message text) for the usage display. Each command uses its own settings folder (`CLAUDE_CONFIG_DIR`), so your Pro login is never touched.
+## Update or remove
+
+- **Update:** run the install line again. Your keys are kept.
+- **Remove:** `~/free-claude-code-setup/uninstall.sh`. This keeps your keys, Claude Code and your Pro login.
+
+<details>
+<summary><b>Free models: which to choose (for advanced users)</b></summary>
+
+Switch inside `claude-free` with `/model <name>`, or list them with `claude-free-models`.
+
+| Rating | `/model …` | Best for |
+|---|---|---|
+| ✅ Good: heavy + light | `gemini-lite` (default) | Everything; most reliable |
+| ✅ Good: heavy work | `nemotron-ultra` | Big changes and hard bugs. NVIDIA 550B, the strongest; sometimes busy |
+| ✅ Good: light work | `nemotron-fast`, `openrouter-free` | Quick edits and questions |
+| ⚠️ Small jobs only | `groq-oss-20b`, `groq-oss-120b`, `gemma` | Used automatically for background jobs |
+| ❌ Avoid | `gemini-flash` | Tiny free limit |
+
+When a model is busy or used up, it automatically moves on: `gemini-lite` → `nemotron-ultra` → `openrouter-free` → `nemotron-fast`. Free models change often; edit `~/.local/share/claude-free-proxy/config.yaml` to add or swap them.
+
+Approximate free limits: OpenRouter ~50 requests/day (resets at midnight UTC); Gemini varies (resets at midnight US Pacific); Groq 1,000 small requests/day. One Claude Code task uses 10–50 requests.
+
+**How it works:** Claude Code can talk to any Anthropic-compatible server. `claude-free` points it at a small local translator (LiteLLM on `127.0.0.1:4000`). The translator forwards requests to Gemini, OpenRouter, Groq or Ollama and switches providers when one is busy. Each command uses its own settings folder (`~/.claude-free`, `~/.claude-local`), so your Pro login in `~/.claude` is never touched.
+</details>
 
 ## License
 
-MIT. Use it, share it, change it.
+MIT. Free to use, share and change.
