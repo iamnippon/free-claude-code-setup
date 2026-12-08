@@ -1,0 +1,763 @@
+#!/usr/bin/env python3
+"""Claude Launcher - game-style edition (GTK 4).
+
+Keys:  arrows = move   Enter = start   1-8 = jump to a mode   F = change project
+       R = refresh energy   Esc = back / quit
+Same actions as the classic launcher (~/.local/bin/claude-launcher-classic).
+"""
+import json
+import os
+import re
+import subprocess
+import threading
+import time
+import sys
+import urllib.error
+import urllib.request
+
+import gi
+
+gi.require_version("Gtk", "4.0")
+gi.require_version("Gdk", "4.0")
+from gi.repository import Gdk, Gio, GLib, Gtk, Pango  # noqa: E402
+
+HOME = os.path.expanduser("~")
+CONF_DIR = os.path.join(HOME, ".config", "claude-launcher")
+LAST_DIR_FILE = os.path.join(CONF_DIR, "last-folder")
+PROXY = "http://127.0.0.1:4000"
+PROXY_CONFIG = os.path.join(HOME, ".local/share/claude-free-proxy/config.yaml")
+USAGE_CMD = os.path.join(HOME, ".local/bin/claude-free-usage")
+os.makedirs(CONF_DIR, exist_ok=True)
+
+# id, key, icon, title, subtitle, badge, colour class, needs folder
+MODES = [
+    ("free",   "1", "⚡", "CLAUDE FREE",  "Free cloud models.\nPicks the best one for you.", "FREE",    "green",  True),
+    ("pro",    "2", "👑", "CLAUDE PRO",   "Real Claude models.\nFor important work.",        "PRO",     "orange", True),
+    ("local",  "3", "📴", "OFFLINE",      "No internet needed.\nFirst reply ~1-2 min.",      "OFFLINE", "cyan",   True),
+    ("big",    "4", "🐉", "OFFLINE BIG",  "Stronger but slower.\nClose Chrome first.",       "OFFLINE", "cyan",   True),
+    ("chat",   "5", "💬", "QUICK CHAT",   "Fast offline answers.\nNo file editing.",         "OFFLINE", "purple", False),
+    ("usage",  "6", "📊", "ENERGY LEFT",  "How much free usage\nis left today.",             "STATS",   "purple", False),
+    ("check",  "7", "📡", "SCAN MODELS",  "Test which free models\nare online right now.",   "STATS",   "purple", False),
+    ("direct", "8", "🧰", "BACKUP FREE",  "Only if Claude Free\nwon't start.",               "RESCUE",  "grey",   True),
+]
+
+CSS = """
+window.game headerbar { background: #0b0a1a; color: #cfc9ff; box-shadow: none; border: none; }
+window.game headerbar button { color: #cfc9ff; }
+window.game { background: linear-gradient(160deg, #0b0a1a 0%, #161036 55%, #0d1b2e 100%); color: #e8e6ff; }
+.game-title { font-family: "Ubuntu Mono", monospace; font-weight: 900; font-size: 34px; letter-spacing: 6px;
+         color: #ffd166; text-shadow: 0 0 12px rgba(255,170,60,0.8), 0 0 2px #fff; }
+.subtitle { font-family: "Ubuntu Mono", monospace; font-size: 13px; letter-spacing: 3px; color: #9a94d6; }
+.hud { font-family: "Ubuntu Mono", monospace; font-size: 14px; color: #cfc9ff;
+       background: rgba(255,255,255,0.05); border: 1px solid rgba(160,150,255,0.25); border-radius: 10px; padding: 6px 12px; }
+.hud-key { color: #0b0a1a; background: #ffd166; border-radius: 4px; padding: 0 6px; font-weight: 900; }
+.online { color: #39ff88; } .offline-dot { color: #ff5c7a; }
+
+button.tile { background: rgba(20,16,48,0.85); border: 2px solid rgba(140,130,255,0.25); border-radius: 16px;
+              padding: 14px 10px; min-width: 190px; min-height: 150px; box-shadow: none; transition: all 120ms ease; }
+button.tile:hover { background: rgba(40,32,90,0.95); }
+button.tile:focus-visible, button.tile:focus { outline: none; }
+button.tile.green:focus  { border-color: #39ff88; box-shadow: 0 0 22px rgba(57,255,136,0.55), inset 0 0 18px rgba(57,255,136,0.15); }
+button.tile.orange:focus { border-color: #ff9f1c; box-shadow: 0 0 22px rgba(255,159,28,0.55), inset 0 0 18px rgba(255,159,28,0.15); }
+button.tile.cyan:focus   { border-color: #3ad7ff; box-shadow: 0 0 22px rgba(58,215,255,0.55), inset 0 0 18px rgba(58,215,255,0.15); }
+button.tile.purple:focus { border-color: #b48cff; box-shadow: 0 0 22px rgba(180,140,255,0.55), inset 0 0 18px rgba(180,140,255,0.15); }
+button.tile.grey:focus   { border-color: #a0a0b8; box-shadow: 0 0 18px rgba(160,160,184,0.45); }
+.tile-icon { font-size: 38px; }
+.tile-title { font-family: "Ubuntu Mono", monospace; font-weight: 900; font-size: 18px; letter-spacing: 2px; color: #ffffff; }
+.tile-sub { font-size: 12px; color: #b9b4e8; }
+.tile-key { font-family: "Ubuntu Mono", monospace; font-size: 11px; color: #8a84c8; }
+.badge { font-family: "Ubuntu Mono", monospace; font-size: 10px; font-weight: 900; letter-spacing: 2px;
+         border-radius: 6px; padding: 1px 8px; color: #0b0a1a; }
+.badge.green { background: #39ff88; } .badge.orange { background: #ff9f1c; } .badge.cyan { background: #3ad7ff; }
+.badge.purple { background: #b48cff; } .badge.grey { background: #a0a0b8; }
+
+.panel { background: rgba(10,8,30,0.75); border: 1px solid rgba(160,150,255,0.25); border-radius: 14px; padding: 12px 16px; }
+.panel-title { font-family: "Ubuntu Mono", monospace; font-weight: 900; letter-spacing: 4px; color: #ffd166; font-size: 14px; }
+.bar-name { font-family: "Ubuntu Mono", monospace; font-size: 13px; color: #e8e6ff; }
+.bar-text { font-family: "Ubuntu Mono", monospace; font-size: 12px; color: #9a94d6; }
+progressbar trough { min-height: 12px; border-radius: 6px; background: rgba(255,255,255,0.08); border: none; }
+progressbar progress { min-height: 12px; min-width: 12px; border-radius: 6px; border: none; }
+progressbar.full progress { background: linear-gradient(90deg, #1fd16f, #39ff88); box-shadow: 0 0 8px rgba(57,255,136,0.6); }
+progressbar.mid progress  { background: linear-gradient(90deg, #e8a20c, #ffd166); box-shadow: 0 0 8px rgba(255,209,102,0.6); }
+progressbar.low progress  { background: linear-gradient(90deg, #d1304e, #ff5c7a); box-shadow: 0 0 8px rgba(255,92,122,0.6); }
+
+.press { font-family: "Ubuntu Mono", monospace; font-size: 14px; letter-spacing: 4px; color: #ffd166;
+         animation: blink 1.2s ease-in-out infinite; }
+@keyframes blink { 0% { opacity: 1; } 50% { opacity: 0.25; } 100% { opacity: 1; } }
+
+.screen-text { font-family: "Ubuntu Mono", monospace; font-size: 14px; color: #e8e6ff; background: transparent; }
+textview.screen-text text { background: transparent; color: #e8e6ff; }
+button.game-btn { font-family: "Ubuntu Mono", monospace; font-weight: 900; letter-spacing: 3px; font-size: 15px;
+                  border-radius: 10px; padding: 8px 22px; background: rgba(40,32,90,0.9); color: #fff;
+                  border: 2px solid rgba(160,150,255,0.4); }
+button.game-btn:focus { border-color: #ffd166; box-shadow: 0 0 14px rgba(255,209,102,0.6); }
+button.game-btn.go { background: #1c7a49; border-color: #39ff88; }
+.warn { color: #ff5c7a; font-weight: 900; }
+.banner { font-family: "Ubuntu Mono", monospace; font-weight: 900; font-size: 22px; letter-spacing: 4px;
+          border-radius: 14px; padding: 12px 18px; }
+.banner.good { color: #0b0a1a; background: linear-gradient(90deg, #1fd16f, #39ff88); box-shadow: 0 0 22px rgba(57,255,136,0.5); }
+.banner.bad  { color: #ffffff; background: linear-gradient(90deg, #a01d3a, #ff5c7a); box-shadow: 0 0 22px rgba(255,92,122,0.5); }
+.banner.wait { color: #0b0a1a; background: linear-gradient(90deg, #e8a20c, #ffd166); }
+.banner-sub { font-size: 13px; color: #cfc9ff; }
+.card { background: rgba(20,16,48,0.92); border: 2px solid rgba(140,130,255,0.25); border-radius: 16px; padding: 12px 14px; }
+.card.ready { border-color: rgba(57,255,136,0.55); }
+.card.busy  { border-color: rgba(255,209,102,0.6); }
+.card.out   { border-color: rgba(255,92,122,0.6); }
+.card-icon { font-size: 30px; }
+.card-name { font-family: "Ubuntu Mono", monospace; font-weight: 900; font-size: 16px; letter-spacing: 2px; color: #fff; }
+.card-role { font-size: 12px; color: #b9b4e8; }
+.card-left { font-family: "Ubuntu Mono", monospace; font-size: 13px; color: #e8e6ff; }
+.card-refill { font-family: "Ubuntu Mono", monospace; font-size: 12px; color: #9a94d6; }
+.state { font-family: "Ubuntu Mono", monospace; font-size: 11px; font-weight: 900; letter-spacing: 2px;
+         border-radius: 6px; padding: 2px 8px; }
+.state.ready { background: #39ff88; color: #0b0a1a; } .state.busy { background: #ffd166; color: #0b0a1a; }
+.state.out { background: #ff5c7a; color: #fff; } .state.wait { background: #3a3470; color: #cfc9ff; }
+.big-bar trough { min-height: 18px; border-radius: 9px; }
+.big-bar progress { min-height: 18px; border-radius: 9px; }
+.lamp { font-size: 22px; }
+.lamp.ready { color: #39ff88; text-shadow: 0 0 10px #39ff88; } .lamp.busy { color: #ffd166; text-shadow: 0 0 10px #ffd166; }
+.lamp.out { color: #ff5c7a; text-shadow: 0 0 10px #ff5c7a; } .lamp.wait { color: #4a4480; }
+"""
+
+
+# what each provider is for (shown on the ENERGY cards)
+PROVIDERS = {
+    "Munito":            ("🧠", "Main brain · writes your code", "utc"),
+    "Google Gemini":     ("👁", "Sees images · first backup", "pacific"),
+    "Z.ai GLM":          ("⚡", "Fast backup", None),
+    "OpenRouter/NVIDIA": ("🐉", "Big-model backup", "utc"),
+    "Cloudflare":        ("☁", "Emergency backup", "utc"),
+    "Groq":              ("🏃", "Small background jobs", "rolling"),
+}
+MODEL_INFO = {   # name shown on SCAN cards, provider, job
+    "munito-deepseek": ("DeepSeek V4.1", "Munito", "main coder"), "munito-glm": ("GLM 5.3", "Munito", "coder"),
+    "munito-deepseek-v4": ("DeepSeek V4", "Munito", "coder"), "munito-qwen": ("Qwen 3.8", "Munito", "sees images"),
+    "gemini-lite": ("Gemini Flash-Lite", "Google", "coder · sees images"), "gemini-flash": ("Gemini Flash", "Google", "tiny limit"),
+    "gemma": ("Gemma 4", "Google", "sees images"), "glm-flash": ("GLM 4.7 Flash", "Z.ai", "fast coder"),
+    "nemotron-ultra": ("Nemotron 550B", "NVIDIA", "big brain"), "nemotron-fast": ("Nemotron Fast", "NVIDIA", "quick"),
+    "openrouter-free": ("OpenRouter mix", "OpenRouter", "any free model"), "cf-oss-120b": ("gpt-oss 120B", "Cloudflare", "backup"),
+    "cf-glm-flash": ("GLM 4.7", "Cloudflare", "slow backup"), "groq-oss-20b": ("gpt-oss 20B", "Groq", "background jobs"),
+    "groq-oss-120b": ("gpt-oss 120B", "Groq", "small jobs"),
+}
+
+
+def used_up(model):
+    """True if the translator has noted a daily-limit hit for this model (or its whole provider)."""
+    try:
+        d = json.load(open(os.path.join(HOME, ".claude-free", "used-up.json")))
+    except Exception:
+        return False
+    prov = {"munito": "munito", "cf": "cloudflare"}.get(model.split("-")[0], "")
+    keys = {model, model.replace("-quick", ""), prov,
+            "openrouter" if model.startswith(("nemotron", "openrouter")) else ""}
+    return any(k and d.get(k, 0) > time.time() for k in keys)
+
+
+def refill_text(kind):
+    import datetime as dt
+    from zoneinfo import ZoneInfo
+    now = dt.datetime.now(dt.timezone.utc)
+    if kind == "utc":
+        nxt = (now + dt.timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
+    elif kind == "pacific":
+        pt = now.astimezone(ZoneInfo("America/Los_Angeles"))
+        nxt = (pt + dt.timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
+    elif kind == "rolling":
+        return "↻ refills bit by bit (24 h)"
+    else:
+        return "↻ no daily number published"
+    mins = int((nxt - now).total_seconds() // 60)
+    local = nxt.astimezone().strftime("%-I %p").lower()
+    return f"↻ refills in {mins // 60}h {mins % 60:02d}m  ({local})"
+
+
+def last_folder():
+    try:
+        d = open(LAST_DIR_FILE).read().strip()
+        if os.path.isdir(d):
+            return d
+    except OSError:
+        pass
+    p = os.path.join(HOME, "Projects")
+    return p if os.path.isdir(p) else HOME
+
+
+def proxy_up():
+    try:
+        urllib.request.urlopen(PROXY + "/health/liveliness", timeout=2)
+        return True
+    except Exception:
+        return False
+
+
+def free_ram_gb():
+    try:
+        for line in open("/proc/meminfo"):
+            if line.startswith("MemAvailable:"):
+                return int(line.split()[1]) // (1024 * 1024)
+    except OSError:
+        pass
+    return 0
+
+
+def parse_energy(text):
+    """Turn the simple usage report into bars: (name, fraction 0..1, status word, detail)."""
+    bars = []
+    for line in text.splitlines():
+        m = re.match(r"^  (\S.{0,19}?)\s{2,}(YES|NO|BUSY|SMALL)\s+(.*)$", line)
+        if not m:
+            continue
+        name, status, detail = m.group(1).strip(), m.group(2), m.group(3).strip()
+        frac = {"YES": 1.0, "NO": 0.0, "BUSY": 0.5, "SMALL": 0.35}[status]
+        n = re.search(r"([\d.]+)M of ([\d.]+)M", detail)
+        k = re.search(r"(\d+) of (\d+) (?:requests )?left", detail)
+        if n and float(n.group(2)):
+            frac = float(n.group(1)) / float(n.group(2))
+        elif k and int(k.group(2)):
+            frac = int(k.group(1)) / int(k.group(2))
+        detail = re.sub(r"\s*\(.*?\)\s*$", "", detail) if len(detail) > 60 and not n else detail
+        bars.append((name, max(0.0, min(frac, 1.0)), status, detail))
+    return bars
+
+
+def open_terminal(folder, title, cmd):
+    # bash -i loads ~/.bashrc so claude-free / claude-local exist; window stays open afterwards.
+    full = f"{cmd}; echo; echo '[{title} finished - you can type commands here or close this window]'; exec bash"
+    subprocess.Popen(["gnome-terminal", "--profile=Claude Game", f"--title=🎮 {title}", f"--working-directory={folder}",
+                      "--", "bash", "-ic", full],
+                     start_new_session=True)
+
+
+class Launcher(Gtk.ApplicationWindow):
+    def __init__(self, app):
+        super().__init__(application=app, title="Claude Launcher")
+        self.add_css_class("game")
+        self.set_icon_name("claude-launcher")
+        self.set_default_size(960, 720)
+        self.folder = last_folder()
+        self.busy = False
+
+        self.stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.SLIDE_LEFT_RIGHT, transition_duration=220)
+        self.set_child(self.stack)
+        self.stack.add_named(self.build_menu(), "menu")
+        self.stack.add_named(self.build_screen(), "screen")
+        self.stack.add_named(self.build_cards(), "cards")
+
+        keys = Gtk.EventControllerKey()
+        keys.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
+        keys.connect("key-pressed", self.on_key)
+        self.add_controller(keys)
+
+        self.refresh_energy()
+        GLib.idle_add(lambda: self.tiles["free"].grab_focus() and False)
+
+    # ---------- main menu ----------
+    def build_menu(self):
+        root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14, margin_top=22, margin_bottom=18,
+                       margin_start=26, margin_end=26)
+
+        title = Gtk.Label(label="◆ CLAUDE LAUNCHER ◆")
+        title.add_css_class("game-title")
+        sub = Gtk.Label(label="SELECT YOUR MODE")
+        sub.add_css_class("subtitle")
+        root.append(title)
+        root.append(sub)
+
+        hud = Gtk.Box(spacing=12, halign=Gtk.Align.CENTER)
+        self.project_lbl = Gtk.Label()
+        self.project_lbl.add_css_class("hud")
+        self.server_lbl = Gtk.Label()
+        self.server_lbl.add_css_class("hud")
+        hud.append(self.project_lbl)
+        hud.append(self.server_lbl)
+        root.append(hud)
+        self.update_hud()
+
+        grid = Gtk.Grid(column_spacing=14, row_spacing=14, halign=Gtk.Align.CENTER)
+        self.tiles = {}
+        for i, (mid, key, icon, name, desc, badge, colour, _) in enumerate(MODES):
+            b = Gtk.Button()
+            b.add_css_class("tile")
+            b.add_css_class(colour)
+            box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+            top = Gtk.Box(spacing=6)
+            k = Gtk.Label(label=f"[{key}]", xalign=0, hexpand=True)
+            k.add_css_class("tile-key")
+            bd = Gtk.Label(label=badge)
+            bd.add_css_class("badge")
+            bd.add_css_class(colour)
+            top.append(k)
+            top.append(bd)
+            ic = Gtk.Label(label=icon)
+            ic.add_css_class("tile-icon")
+            t = Gtk.Label(label=name)
+            t.add_css_class("tile-title")
+            s = Gtk.Label(label=desc, justify=Gtk.Justification.CENTER)
+            s.add_css_class("tile-sub")
+            for w in (top, ic, t, s):
+                box.append(w)
+            b.set_child(box)
+            b.connect("clicked", lambda _b, m=mid: self.start(m))
+            grid.attach(b, i % 4, i // 4, 1, 1)
+            self.tiles[mid] = b
+        root.append(grid)
+
+        press = Gtk.Label(label="▶  ARROWS TO MOVE  ·  ENTER TO START  ·  F CHANGE PROJECT  ·  ESC QUIT  ◀")
+        press.add_css_class("press")
+        root.append(press)
+
+        panel = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        panel.add_css_class("panel")
+        head = Gtk.Box()
+        pt = Gtk.Label(label="⚡ FREE ENERGY TODAY", xalign=0, hexpand=True)
+        pt.add_css_class("panel-title")
+        self.energy_note = Gtk.Label(label="loading…", xalign=1)
+        self.energy_note.add_css_class("bar-text")
+        head.append(pt)
+        head.append(self.energy_note)
+        panel.append(head)
+        self.bars_grid = Gtk.Grid(column_spacing=12, row_spacing=6)
+        panel.append(self.bars_grid)
+        root.append(panel)
+        return root
+
+    def update_hud(self):
+        name = os.path.basename(self.folder.rstrip("/")) or self.folder
+        self.project_lbl.set_markup(f"🗺  PROJECT ▸ <b>{GLib.markup_escape_text(name)}</b>   <span background='#ffd166' foreground='#0b0a1a'><b> F </b></span> change")
+        up = proxy_up()
+        dot = "<span foreground='#39ff88'>●</span> ONLINE" if up else "<span foreground='#ff5c7a'>●</span> SLEEPING (wakes on start)"
+        self.server_lbl.set_markup(f"🛰  FREE SERVER {dot}")
+
+    def refresh_energy(self):
+        self.energy_note.set_text("scanning…")
+
+        def work():
+            try:
+                out = subprocess.run([USAGE_CMD, "--no-live"], capture_output=True, text=True, timeout=30).stdout
+            except Exception as e:
+                out = ""
+            bars = parse_energy(out)
+            GLib.idle_add(self.show_energy, bars)
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def show_energy(self, bars):
+        child = self.bars_grid.get_first_child()
+        while child:
+            nxt = child.get_next_sibling()
+            self.bars_grid.remove(child)
+            child = nxt
+        for i, (name, frac, status, detail) in enumerate(bars):
+            col = (i % 2) * 3
+            row = i // 2
+            n = Gtk.Label(label=name, xalign=0, width_chars=18)
+            n.add_css_class("bar-name")
+            pb = Gtk.ProgressBar(fraction=frac, hexpand=True, valign=Gtk.Align.CENTER)
+            pb.set_size_request(150, -1)
+            pb.add_css_class("full" if frac >= 0.5 else "mid" if frac >= 0.2 else "low")
+            pct = Gtk.Label(label=("SMALL JOBS" if status == "SMALL" else f"{round(frac * 100)}%"), xalign=1, width_chars=10)
+            pct.add_css_class("bar-text")
+            pb.set_tooltip_text(detail)
+            n.set_tooltip_text(detail)
+            self.bars_grid.attach(n, col, row, 1, 1)
+            self.bars_grid.attach(pb, col + 1, row, 1, 1)
+            self.bars_grid.attach(pct, col + 2, row, 1, 1)
+        self.energy_note.set_text(time.strftime("updated %H:%M  ·  R refresh") if bars else "no data")
+        return False
+
+    # ---------- second screen (results / confirm) ----------
+    def build_screen(self):
+        root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14, margin_top=22, margin_bottom=18,
+                       margin_start=26, margin_end=26)
+        self.screen_title = Gtk.Label()
+        self.screen_title.add_css_class("game-title")
+        root.append(self.screen_title)
+        panel = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, vexpand=True)
+        panel.add_css_class("panel")
+        scroller = Gtk.ScrolledWindow(vexpand=True)
+        self.screen_text = Gtk.TextView(editable=False, cursor_visible=False, monospace=True,
+                                        wrap_mode=Gtk.WrapMode.WORD_CHAR)
+        self.screen_text.add_css_class("screen-text")
+        scroller.set_child(self.screen_text)
+        panel.append(scroller)
+        root.append(panel)
+        self.screen_btns = Gtk.Box(spacing=12, halign=Gtk.Align.CENTER)
+        root.append(self.screen_btns)
+        return root
+
+    def build_cards(self):
+        root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, margin_top=18, margin_bottom=16,
+                       margin_start=24, margin_end=24)
+        self.cards_title = Gtk.Label()
+        self.cards_title.add_css_class("game-title")
+        root.append(self.cards_title)
+        self.banner = Gtk.Label(wrap=True, justify=Gtk.Justification.CENTER)
+        self.banner.add_css_class("banner")
+        root.append(self.banner)
+        self.banner_sub = Gtk.Label(wrap=True, justify=Gtk.Justification.CENTER)
+        self.banner_sub.add_css_class("banner-sub")
+        root.append(self.banner_sub)
+        scroller = Gtk.ScrolledWindow(vexpand=True, hscrollbar_policy=Gtk.PolicyType.NEVER)
+        self.cards_grid = Gtk.Grid(column_spacing=10, row_spacing=10, column_homogeneous=True)
+        scroller.set_child(self.cards_grid)
+        root.append(scroller)
+        self.cards_btns = Gtk.Box(spacing=12, halign=Gtk.Align.CENTER)
+        root.append(self.cards_btns)
+        return root
+
+    def open_cards(self, title, banner, banner_cls, sub, buttons):
+        self.cards_title.set_text(title)
+        self.set_banner(banner, banner_cls, sub)
+        for box in (self.cards_grid, self.cards_btns):
+            c = box.get_first_child()
+            while c:
+                n = c.get_next_sibling()
+                box.remove(c)
+                c = n
+        first = None
+        for label, cb in buttons:
+            b = Gtk.Button(label=label)
+            b.add_css_class("game-btn")
+            b.connect("clicked", lambda _b, f=cb: f())
+            self.cards_btns.append(b)
+            first = first or b
+        self.stack.set_visible_child_name("cards")
+        if first:
+            GLib.idle_add(lambda: first.grab_focus() and False)
+
+    def set_banner(self, text, cls, sub=""):
+        for c in ("good", "bad", "wait"):
+            self.banner.remove_css_class(c)
+        self.banner.add_css_class(cls)
+        self.banner.set_text(text)
+        self.banner_sub.set_text(sub)
+        self.banner_sub.set_visible(bool(sub))
+        return False
+
+    def energy_card(self, name, frac, status, detail):
+        icon, role, refill = PROVIDERS.get(name, ("◆", "", None))
+        state = {"YES": ("ready", "READY"), "SMALL": ("ready", "READY"), "BUSY": ("busy", "BUSY"),
+                 "NO": ("out", "USED UP")}[status]
+        card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        card.add_css_class("card")
+        card.add_css_class(state[0])
+        top = Gtk.Box(spacing=10)
+        ic = Gtk.Label(label=icon)
+        ic.add_css_class("card-icon")
+        names = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, hexpand=True)
+        n = Gtk.Label(label=name.upper(), xalign=0)
+        n.add_css_class("card-name")
+        r = Gtk.Label(label=role, xalign=0)
+        r.add_css_class("card-role")
+        names.append(n)
+        names.append(r)
+        st = Gtk.Label(label=state[1], valign=Gtk.Align.START)
+        st.add_css_class("state")
+        st.add_css_class(state[0])
+        top.append(ic)
+        top.append(names)
+        top.append(st)
+        card.append(top)
+        pb = Gtk.ProgressBar(fraction=frac)
+        pb.add_css_class("big-bar")
+        pb.add_css_class("full" if frac >= 0.5 else "mid" if frac >= 0.2 else "low")
+        card.append(pb)
+        m = re.search(r"([\d.]+M of [\d.]+M tokens)", detail) or re.search(r"(\d+ of \d+)", detail)
+        if status == "NO":
+            left = "Empty for today"
+        elif status == "BUSY":
+            left = "Busy right now · others answer meanwhile"
+        elif status == "SMALL":
+            left = "Only for tiny background jobs"
+        elif m:
+            left = m.group(1) + (" requests" if "M" not in m.group(1) else "") + " left"
+        else:
+            used = re.search(r"\((\d+) requests used", detail)
+            left = f"Working · {used.group(1)} requests used" if used else "Working"
+        bottom = Gtk.Box()
+        lt = Gtk.Label(label=left, xalign=0, hexpand=True)
+        lt.add_css_class("card-left")
+        rf = Gtk.Label(label=refill_text(refill), xalign=1)
+        rf.add_css_class("card-refill")
+        bottom.append(lt)
+        bottom.append(rf)
+        card.append(bottom)
+        card.set_tooltip_text(detail)
+        return card
+
+    def show_screen(self, title, text, buttons):
+        self.screen_title.set_text(title)
+        self.screen_text.get_buffer().set_text(text)
+        child = self.screen_btns.get_first_child()
+        while child:
+            nxt = child.get_next_sibling()
+            self.screen_btns.remove(child)
+            child = nxt
+        first = None
+        for label, cb, go in buttons:
+            b = Gtk.Button(label=label)
+            b.add_css_class("game-btn")
+            if go:
+                b.add_css_class("go")
+            b.connect("clicked", lambda _b, f=cb: f())
+            self.screen_btns.append(b)
+            first = first or b
+        self.stack.set_visible_child_name("screen")
+        if first:
+            GLib.idle_add(lambda: first.grab_focus() and False)
+
+    def back_to_menu(self, focus="free"):
+        self.stack.set_visible_child_name("menu")
+        self.update_hud()
+        self.refresh_energy()
+        GLib.idle_add(lambda: self.tiles[focus].grab_focus() and False)
+
+    def append_screen(self, text):
+        buf = self.screen_text.get_buffer()
+        buf.insert(buf.get_end_iter(), text)
+        return False
+
+    # ---------- actions ----------
+    def start(self, mode):
+        if self.busy:
+            return
+        if mode == "usage":
+            return self.do_usage()
+        if mode == "check":
+            return self.do_check()
+        if mode in ("local", "big"):
+            return self.confirm_offline(mode)
+        self.launch(mode)
+
+    def launch(self, mode):
+        cmds = {"free": ("Claude Free", "claude-free"), "pro": ("Claude Pro", "claude"),
+                "local": ("Claude Offline", "claude-local"), "big": ("Claude Offline (big)", "claude-local-big"),
+                "direct": ("Claude Free (backup)", "claude-free-direct"),
+                "chat": ("Quick offline chat",
+                         "echo 'Type your question. Type /bye to quit.'; ollama run qwen3.5:2b --think=false")}
+        title, cmd = cmds[mode]
+        folder = HOME if mode == "chat" else self.folder
+        open_terminal(folder, title, cmd)
+        name = os.path.basename(folder.rstrip("/")) or folder
+        self.show_screen("▶ LOADING…", f"\n\n   {title.upper()}\n\n   Project: {name}\n\n   A terminal window is opening.\n"
+                         "   This launcher will close by itself.", [])
+        GLib.timeout_add(1400, lambda: self.close() or False)
+
+    def confirm_offline(self, mode):
+        need = 15 if mode == "big" else 4
+        ram = free_ram_gb()
+        text = ("\n  Offline mode runs entirely on this laptop. No internet needed.\n\n"
+                "  • First reply: about 1-2 minutes (longer for the big model).\n"
+                "  • Later replies are quicker.\n"
+                "  • Small model: good for small edits and questions, not big projects.\n"
+                "  • Keep the laptop plugged in.\n\n"
+                f"  Free RAM now: {ram} GB   (needs about {need} GB)\n")
+        if ram < need:
+            text += "\n  ⚠  NOT ENOUGH FREE RAM - close Chrome or other big apps first.\n"
+        self.show_screen("📴 OFFLINE MODE", text,
+                         [("▶ START", lambda: self.launch(mode), True), ("◀ BACK", lambda: self.back_to_menu(mode), False)])
+
+    def do_usage(self, details=False):
+        self.busy = True
+        self.open_cards("📊 ENERGY LEFT", "CHECKING ENERGY…", "wait", "", [("◀ BACK", lambda: self.back_to_menu("usage"))])
+
+        def work():
+            try:
+                out = subprocess.run([USAGE_CMD, "--no-live"], capture_output=True, text=True, timeout=60).stdout
+            except Exception:
+                out = ""
+            GLib.idle_add(done, parse_energy(out))
+
+        def done(bars):
+            self.busy = False
+            main = [b for b in bars if b[0] != "Groq"]
+            ready = [b for b in main if b[2] in ("YES", "BUSY")]
+            if not bars:
+                self.set_banner("⚠  COULD NOT READ ENERGY", "bad", "Try again in a moment.")
+            elif ready:
+                self.set_banner("✅  CLAUDE FREE IS READY", "good",
+                                f"{len(ready)} of {len(main)} providers have energy. If one runs out, the next one takes over automatically.")
+            else:
+                self.set_banner("❌  OUT OF FREE ENERGY TODAY", "bad",
+                                "Use Claude Pro or Offline until a provider refills (see the cards).")
+            order = ["Munito", "Google Gemini", "Z.ai GLM", "OpenRouter/NVIDIA", "Cloudflare", "Groq"]
+            bars.sort(key=lambda b: order.index(b[0]) if b[0] in order else 99)
+            for i, (name, frac, status, detail) in enumerate(bars):
+                self.cards_grid.attach(self.energy_card(name, frac, status, detail), i % 2, i // 2, 1, 1)
+            return False
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def do_check(self):
+        self.busy = True
+        self.open_cards("📡 SCAN MODELS", "SCANNING…  sending each free model a tiny question", "wait", "",
+                        [("◀ BACK", lambda: self.back_to_menu("check"))])
+
+        try:
+            key = open(os.path.join(HOME, ".claude-free", "proxy-key")).read().strip()
+            names = re.findall(r"^  - model_name: (\S+)", open(PROXY_CONFIG).read(), re.M)
+        except OSError as e:
+            self.set_banner(f"⚠  {e}", "bad")
+            self.busy = False
+            return
+        names = [n for n in names if n in MODEL_INFO]
+        lamps = {}
+        for i, m in enumerate(names):
+            title, prov, job = MODEL_INFO[m]
+            card = Gtk.Box(spacing=10)
+            card.add_css_class("card")
+            lamp = Gtk.Label(label="●")
+            lamp.add_css_class("lamp")
+            lamp.add_css_class("wait")
+            txt = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, hexpand=True)
+            t = Gtk.Label(label=title.upper(), xalign=0, ellipsize=Pango.EllipsizeMode.END, max_width_chars=17)
+            t.add_css_class("card-name")
+            r = Gtk.Label(label=f"{prov} · {job}", xalign=0, ellipsize=Pango.EllipsizeMode.END, max_width_chars=22)
+            r.add_css_class("card-role")
+            txt.append(t)
+            txt.append(r)
+            st = Gtk.Label(label="…", valign=Gtk.Align.CENTER)
+            st.add_css_class("state")
+            st.add_css_class("wait")
+            card.append(lamp)
+            card.append(txt)
+            card.append(st)
+            self.cards_grid.attach(card, i % 3, i // 3, 1, 1)
+            lamps[m] = (card, lamp, st)
+
+        def light(m, cls, word, secs):
+            card, lamp, st = lamps[m]
+            for w in (lamp, st):
+                w.remove_css_class("wait")
+                w.add_css_class(cls)
+            card.add_css_class(cls)
+            st.set_text(f"✓ {secs:.0f}s" if cls == "ready" else word)
+            return False
+
+        def work():
+            if not proxy_up():
+                GLib.idle_add(self.set_banner, "WAKING THE FREE SERVER…", "wait")
+                subprocess.run(["systemctl", "--user", "start", "claude-free-proxy"])
+                for _ in range(30):
+                    if proxy_up():
+                        break
+                    time.sleep(2)
+            results = {}
+
+            def one(m):
+                body = json.dumps({"model": m, "max_tokens": 200, "disable_fallbacks": True,
+                                   "messages": [{"role": "user", "content": "Reply with exactly: ok"}]}).encode()
+                req = urllib.request.Request(PROXY + "/v1/messages", body, {
+                    "content-type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01"})
+                t = time.time()
+                try:
+                    urllib.request.urlopen(req, timeout=30).read()
+                    results[m] = ("ready", "ONLINE")
+                except urllib.error.HTTPError as e:
+                    msg = e.read().decode(errors="replace")
+                    if re.search(r"per.?day|daily|1113|PerDay", msg, re.I):
+                        results[m] = ("out", "USED UP")
+                    elif e.code in (429, 503, 529):
+                        results[m] = ("out", "USED UP") if used_up(m) else ("busy", "BUSY")
+                    else:
+                        results[m] = ("out", f"ERROR {e.code}")
+                except Exception:
+                    results[m] = ("busy", "SLOW")
+                GLib.idle_add(light, m, results[m][0], results[m][1], time.time() - t)
+
+            threads = [threading.Thread(target=one, args=(m,), daemon=True) for m in names]
+            for th in threads:
+                th.start()
+            for th in threads:
+                th.join()
+            ok = sum(r[0] == "ready" for r in results.values())
+            if ok:
+                GLib.idle_add(self.set_banner, f"✅  {ok} OF {len(names)} MODELS ONLINE", "good",
+                              "Yellow or red ones are fine: Claude Free skips them and uses a green one.")
+            else:
+                GLib.idle_add(self.set_banner, "❌  NO FREE MODEL ANSWERED", "bad",
+                              "Check your internet, or use Claude Pro / Offline.")
+            GLib.idle_add(lambda: setattr(self, "busy", False) or False)
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def pick_folder(self):
+        dlg = Gtk.FileDialog(title="Choose your project folder")
+        dlg.set_initial_folder(Gio.File.new_for_path(self.folder))
+
+        def done(d, res):
+            try:
+                f = d.select_folder_finish(res)
+            except GLib.Error:
+                return
+            if f and f.get_path() and os.path.isdir(f.get_path()):
+                self.folder = f.get_path()
+                with open(LAST_DIR_FILE, "w") as fh:
+                    fh.write(self.folder)
+                self.update_hud()
+
+        dlg.select_folder(self, None, done)
+
+    def on_key(self, _ctl, keyval, _code, _state):
+        name = Gdk.keyval_name(keyval) or ""
+        on_menu = self.stack.get_visible_child_name() == "menu"
+        if name == "Escape":
+            if on_menu:
+                self.close()
+            elif not self.busy:
+                self.back_to_menu()
+            return True
+        if not on_menu:
+            return False
+        for mid, key, *_ in MODES:
+            if name == key or name == f"KP_{key}":
+                self.tiles[mid].grab_focus()
+                self.start(mid)
+                return True
+        if name in ("f", "F"):
+            self.pick_folder()
+            return True
+        if name in ("r", "R"):
+            self.refresh_energy()
+            return True
+        return False
+
+
+class App(Gtk.Application):
+    def __init__(self):
+        flags = Gio.ApplicationFlags.DEFAULT_FLAGS
+        if "--snapshot" in sys.argv:      # test copy: don't hand over to an open launcher
+            flags |= Gio.ApplicationFlags.NON_UNIQUE
+        super().__init__(application_id="local.claude.launcher", flags=flags)
+
+    def do_activate(self):
+        win = self.get_active_window()
+        if not win:
+            css = Gtk.CssProvider()
+            css.load_from_string(CSS)
+            Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), css,
+                                                      Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+            win = Launcher(self)
+        win.present()
+        if len(sys.argv) > 2 and sys.argv[1] == "--snapshot":   # testing: save a picture of the window, then quit
+            GLib.timeout_add(3500, self.snapshot, win, sys.argv[2])
+
+    def snapshot(self, win, path):
+        if len(sys.argv) > 3:                      # optional: open a screen first (e.g. "local")
+            win.start(sys.argv[3])
+            sys.argv = sys.argv[:3]
+            GLib.timeout_add(int(os.environ.get("SNAPDELAY", "2500")), self.snapshot, win, path)
+            return False
+        paint = Gtk.WidgetPaintable.new(win)
+        w, h = win.get_width(), win.get_height()
+        snap = Gtk.Snapshot()
+        paint.snapshot(snap, w, h)
+        node = snap.to_node()
+        tex = win.get_native().get_renderer().render_texture(node, None)
+        tex.save_to_png(path)
+        self.quit()
+        return False
+
+
+if __name__ == "__main__":
+    App().run(None)

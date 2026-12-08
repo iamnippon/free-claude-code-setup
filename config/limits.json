@@ -13,11 +13,29 @@
     },
     "resets": "midnight US Pacific time",
     "check_url": "https://aistudio.google.com  (Dashboard -> Usage)",
-    "_note": "gemini-flash-latest showed 'limit=0' (no free quota) on a free key (Dec 2026)"
+    "_note": "gemini-flash-latest showed 'limit=0' (no free quota) on this key on 2 Dec 2026"
   },
   "groq": {
     "daily_requests": 1000,
     "resets": "rolling 24 hours",
     "check_url": "https://console.groq.com/settings/limits"
+  },
+  "zai": {
+    "daily_requests": 0,
+    "resets": "unknown (Z.ai doesn't publish a daily number for the free Flash models)",
+    "check_url": "https://z.ai/manage-apikey/apikey-list",
+    "_note": "glm-4.7-flash and glm-4.5-flash are free. Limit is on how many requests at once, so it is sometimes briefly busy."
+  },
+  "munito": {
+    "daily_tokens_per_model": 2000000,
+    "resets": "midnight UTC",
+    "check_url": "https://munito.ai (dashboard)",
+    "_note": "Free: 2M tokens/day each for deepseek-v4.1-flash, deepseek-v4-flash, glm-5.3-flash; 4M for other models (e.g. qwen3.8-27b). Says it keeps no prompts and doesn't train on them."
+  },
+  "cloudflare": {
+    "daily_neurons": 10000,
+    "resets": "midnight UTC",
+    "check_url": "https://dash.cloudflare.com -> AI -> Workers AI",
+    "_note": "10,000 neurons/day for the whole account: roughly 20-25 full-size Claude Code requests on gpt-oss-120b."
   }
 }

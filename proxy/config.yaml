@@ -1,6 +1,18 @@
 # LiteLLM translator for claude-free. Listens on 127.0.0.1:4000 only.
 # Model names below are what Claude Code asks for (/model <name>).
 model_list:
+  # ===== auto = the one choice you use. usage_logger.py looks at each request and picks
+  # ===== the best available model (image -> can-see model, background job -> fast model,
+  # ===== provider out of daily quota -> skipped until its reset). The lines below are only
+  # ===== a safety net if that picking ever fails.
+  - model_name: auto
+    litellm_params: {model: gemini/gemini-flash-lite-latest, api_key: os.environ/GEMINI_API_KEY}
+  - model_name: vision-gemini   # Gemini for image requests: falls back only to models that can see
+    litellm_params: {model: gemini/gemini-flash-lite-latest, api_key: os.environ/GEMINI_API_KEY}
+  - model_name: auto-fast
+    litellm_params: {model: groq/openai/gpt-oss-20b, api_key: os.environ/GROQ_API_KEY}
+
+  # ===== Individual models (still usable by name; hidden under "Advanced" in the launcher)
   # --- Gemini (Google AI Studio free tier) ---
   - model_name: gemini-flash
     litellm_params: {model: gemini/gemini-flash-latest, api_key: os.environ/GEMINI_API_KEY, timeout: 60, stream_timeout: 30, max_retries: 0}
@@ -22,9 +34,34 @@ model_list:
   - model_name: groq-oss-20b
     litellm_params: {model: groq/openai/gpt-oss-20b, api_key: os.environ/GROQ_API_KEY}
 
+  # --- Z.ai (free GLM Flash models) ---
+  - model_name: glm-flash
+    litellm_params: {model: zai/glm-4.7-flash, api_key: os.environ/ZAI_API_KEY, timeout: 180}
+  - model_name: glm-flash-quick   # same model, hidden thinking off (used for background jobs)
+    litellm_params: {model: zai/glm-4.7-flash, api_key: os.environ/ZAI_API_KEY, timeout: 120, extra_body: {thinking: {type: disabled}}}
+  - model_name: glm-flash-old
+    litellm_params: {model: zai/glm-4.5-flash, api_key: os.environ/ZAI_API_KEY, timeout: 180}
+
+  # --- Cloudflare Workers AI (free 10,000 "neurons"/day, resets midnight UTC) ---
+  - model_name: cf-oss-120b
+    litellm_params: {model: "hosted_vllm/@cf/openai/gpt-oss-120b", api_base: os.environ/CF_AI_BASE, api_key: os.environ/CLOUDFLARE_API_KEY, timeout: 180}
+  - model_name: cf-glm-flash
+    litellm_params: {model: "hosted_vllm/@cf/zai-org/glm-4.7-flash", api_base: os.environ/CF_AI_BASE, api_key: os.environ/CLOUDFLARE_API_KEY, timeout: 180}
+
+  # --- Munito AI (free ~2M tokens/day per model, resets midnight UTC) ---
+  - model_name: munito-deepseek
+    litellm_params: {model: "hosted_vllm/deepseek-ai/deepseek-v4.1-flash-1017", api_base: "https://api.munito.ai/inference/v1", api_key: os.environ/MUNITO_API_KEY, timeout: 180}
+  - model_name: munito-deepseek-v4
+    litellm_params: {model: "hosted_vllm/deepseek-ai/deepseek-v4-flash", api_base: "https://api.munito.ai/inference/v1", api_key: os.environ/MUNITO_API_KEY, timeout: 180}
+  - model_name: munito-glm
+    litellm_params: {model: "hosted_vllm/zai-org/glm-5.3-flash", api_base: "https://api.munito.ai/inference/v1", api_key: os.environ/MUNITO_API_KEY, timeout: 180}
+
+  - model_name: munito-qwen      # can read images; small per-minute limit
+    litellm_params: {model: "hosted_vllm/qwen/qwen3.8-27b", api_base: "https://api.munito.ai/inference/v1", api_key: os.environ/MUNITO_API_KEY, timeout: 180}
+
   # --- Offline (Ollama on this laptop). Thinking is switched off by usage_logger.py for speed ---
   - model_name: local-qwen
-    litellm_params: {model: anthropic/qwen3.5:9b, api_base: "http://localhost:11434", api_key: ollama, timeout: 1800}
+    litellm_params: {model: anthropic/qwen3.5:2b, api_base: "http://localhost:11434", api_key: ollama, timeout: 1800}
   - model_name: local-gpt-oss
     litellm_params: {model: anthropic/gpt-oss:20b, api_base: "http://localhost:11434", api_key: ollama, timeout: 1800}
 
@@ -39,11 +76,24 @@ router_settings:
   allowed_fails: 1
   cooldown_time: 60          # skip a provider for 60s after it fails/overloads
   fallbacks:   # only models that handle full-size Claude Code requests
-    - {gemini-lite: [nemotron-ultra, openrouter-free, nemotron-fast]}
-    - {nemotron-ultra: [gemini-lite, openrouter-free, nemotron-fast]}
+    - {auto: [munito-deepseek, glm-flash, munito-glm, nemotron-ultra, cf-oss-120b]}
+    - {vision-gemini: [munito-qwen, gemma, openrouter-free]}
+    - {auto-fast: [glm-flash-quick, gemini-lite, nemotron-fast]}
+    # --- individual models ---
+    - {munito-deepseek: [munito-glm, gemini-lite, glm-flash, cf-oss-120b]}
+    - {munito-glm: [munito-deepseek, gemini-lite, glm-flash, cf-oss-120b]}
+    - {munito-deepseek-v4: [munito-deepseek, gemini-lite, glm-flash]}
+    - {munito-qwen: [vision-gemini, gemma, openrouter-free]}
+    - {cf-oss-120b: [gemini-lite, munito-deepseek, openrouter-free]}
+    - {cf-glm-flash: [gemini-lite, munito-glm, openrouter-free]}
+    - {glm-flash: [munito-glm, gemini-lite, nemotron-ultra, cf-oss-120b]}
+    - {glm-flash-quick: [groq-oss-20b, gemini-lite, nemotron-fast]}
+    - {glm-flash-old: [glm-flash, gemini-lite, openrouter-free]}
+    - {gemini-lite: [munito-deepseek, glm-flash, nemotron-ultra, cf-oss-120b, openrouter-free]}
+    - {nemotron-ultra: [glm-flash, gemini-lite, openrouter-free, nemotron-fast]}
     - {openrouter-free: [gemini-lite, nemotron-fast]}
     - {nemotron-fast: [gemini-lite, openrouter-free]}
     - {gemini-flash: [gemini-lite, nemotron-ultra, openrouter-free]}
-    - {gemma: [gemini-lite, openrouter-free]}
+    - {gemma: [munito-qwen, vision-gemini, openrouter-free]}
     - {groq-oss-120b: [gemini-lite, nemotron-ultra, openrouter-free]}
-    - {groq-oss-20b: [gemini-lite, nemotron-fast, openrouter-free]}
+    - {groq-oss-20b: [glm-flash-quick, gemini-lite, nemotron-fast]}

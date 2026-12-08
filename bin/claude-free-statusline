@@ -1,0 +1,147 @@
+#!/usr/bin/env python3
+"""Status line for claude-free: which free model(s) wrote the current reply.
+
+Claude Code runs this after each message (only in claude-free, via
+~/.claude-free/settings.json). It reads the translator's usage log, so it
+costs no requests. Output example:
+  This reply: Munito DeepSeek 80% · Google Gemini 20% (5 steps) · Munito 1.8M left today
+Share = how much of the reply's text each model wrote (output tokens).
+One reply can have several steps (read file, edit, run...), and a busy model
+is replaced by another one mid-reply, so a reply can have more than one author.
+"""
+import datetime as dt
+import json
+import os
+import re
+import sys
+
+LOG = os.path.expanduser("~/.claude-free/usage.log")
+
+NAMES = {
+    "munito-deepseek": "Munito DeepSeek", "munito-deepseek-v4": "Munito DeepSeek-V4",
+    "munito-glm": "Munito GLM", "munito-qwen": "Munito Qwen (images)",
+    "gemini-lite": "Google Gemini", "vision-gemini": "Google Gemini (image)", "gemini-flash": "Google Gemini Flash", "gemma": "Google Gemma",
+    "glm-flash": "Z.ai GLM", "glm-flash-quick": "Z.ai GLM", "glm-flash-old": "Z.ai GLM (old)",
+    "nemotron-ultra": "NVIDIA 550B", "nemotron-fast": "NVIDIA fast", "openrouter-free": "OpenRouter",
+    "cf-oss-120b": "Cloudflare gpt-oss", "cf-glm-flash": "Cloudflare GLM",
+    "groq-oss-20b": "Groq", "groq-oss-120b": "Groq 120b",
+}
+BACKGROUND = {"groq-oss-20b", "glm-flash-quick"}   # small background jobs; not "the" answer
+
+
+def tail(path, n=300):
+    try:
+        with open(path, "rb") as f:
+            if n < 10000:          # normally only the end of the log is needed
+                f.seek(0, 2)
+                f.seek(max(f.tell() - 60000, 0))
+            lines = f.read().decode(errors="replace").splitlines()[-n:]
+    except OSError:
+        return []
+    rows = []
+    for line in lines:
+        try:
+            r = json.loads(line)
+            r["_t"] = dt.datetime.fromisoformat(r["t"]).astimezone()
+            rows.append(r)
+        except Exception:
+            pass
+    return rows
+
+
+def ago(t):
+    s = int((dt.datetime.now().astimezone() - t).total_seconds())
+    if s < 60:
+        return f"{s}s ago"
+    if s < 3600:
+        return f"{s // 60} min ago"
+    return f"{s // 3600} h ago"
+
+
+def turn_start(transcript):
+    """(start, end): time of the user's latest typed message, and of the conversation's latest entry."""
+    last = None
+    newest = None
+    try:
+        with open(transcript) as f:
+            for line in f:
+                m = re.search(r'"timestamp":\s*"([^"]+)"', line)
+                if m:
+                    try:
+                        newest = dt.datetime.fromisoformat(m.group(1).replace("Z", "+00:00")).astimezone()
+                    except ValueError:
+                        pass
+                if '"type":"user"' not in line.replace(" ", ""):
+                    continue
+                try:
+                    r = json.loads(line)
+                except Exception:
+                    continue
+                if r.get("isMeta"):
+                    continue
+                c = (r.get("message") or {}).get("content")
+                typed = isinstance(c, str) or (isinstance(c, list) and c and
+                                               not any(isinstance(x, dict) and x.get("type") == "tool_result" for x in c))
+                if typed and r.get("timestamp"):
+                    last = dt.datetime.fromisoformat(r["timestamp"].replace("Z", "+00:00")).astimezone()
+    except OSError:
+        pass
+    return last, newest
+
+
+def main():
+    try:
+        info = json.loads(sys.stdin.read() or "{}")
+    except Exception:
+        info = {}
+    rows = tail(LOG)
+    # real Claude Code steps are >1,000 tokens; tiny ones are launcher scans / tests
+    main_rows = [r for r in rows if r.get("group") not in BACKGROUND and not r.get("group", "").startswith("local-") and (r.get("in", 0) >= 1000 or not r.get("ok"))]
+    start, newest = turn_start(info.get("transcript_path") or "")
+    # ANSI colours: the terminal's neon palette turns these into game colours
+    B, R0 = "\033[1m", "\033[0m"
+    GRN, YEL, RED, MAG, CYA, DIM = "\033[32m", "\033[33m", "\033[31m", "\033[35m", "\033[36m", "\033[2m"
+    parts = []
+    if start is None:
+        parts.append(f"{B}{YEL}🎮 PRESS START{R0} {DIM}· type your first quest{R0}")
+    else:
+        # log times have 1-second precision: allow 1 s of slack
+        end = (newest or start) + dt.timedelta(seconds=5)
+        recent = dt.datetime.now().astimezone() - end < dt.timedelta(seconds=30)   # reply still running
+        turn = [r for r in main_rows if r["_t"] >= start - dt.timedelta(seconds=1) and (recent or r["_t"] <= end)]
+        ok = [r for r in turn if r.get("ok")]
+        if not ok:
+            parts.append(f"{CYA}⚔ QUEST IN PROGRESS…{R0}" if not turn else f"{YEL}⚠ first model busy · switching player…{R0}")
+        else:
+            share = {}
+            for r in ok:
+                name = NAMES.get(r["group"], r["group"])
+                share[name] = share.get(name, 0) + max(r.get("out", 0), 1)
+            total = sum(share.values())
+            authors = sorted(share.items(), key=lambda kv: -kv[1])
+            text = f"{DIM}+{R0} ".join(f"{B}{CYA}{n}{R0} {MAG}{round(100 * v / total)}%{R0} " for n, v in authors[:3]).strip()
+            if len(authors) > 3:
+                text += f" {DIM}+{len(authors) - 3} more{R0}"
+            steps = len(ok)
+            parts.append(f"⚔ {text} {DIM}· {steps} move{'s' if steps != 1 else ''}{R0}")
+            fails = [r for r in turn if not r.get("ok")]
+            if fails and fails[-1]["_t"] > ok[-1]["_t"]:
+                parts.append(f"{YEL}⚠ {NAMES.get(fails[-1]['group'], fails[-1]['group'])} busy · switching player{R0}")
+
+    # Munito: tokens left today across its 3 coding models (2M each; resets midnight UTC)
+    day = dt.datetime.now(dt.timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
+    src = tail(LOG, 10**9) if len(rows) >= 300 else rows
+    left = 0
+    for g in ("munito-deepseek", "munito-glm", "munito-deepseek-v4"):
+        used = sum(r.get("in", 0) + r.get("out", 0) for r in src
+                   if r.get("ok") and r.get("group") == g and r["_t"] >= day)
+        left += max(2_000_000 - used, 0)
+    frac = left / 6_000_000
+    col = GRN if frac >= 0.5 else YEL if frac >= 0.2 else RED
+    filled = round(frac * 10)
+    bar = f"{col}{'█' * filled}{DIM}{'░' * (10 - filled)}{R0}"
+    parts.append(f"{B}{col}⚡ ENERGY{R0} {bar} {col}{left / 1e6:.1f}M{R0}")
+    print(f"  {DIM}│{R0}  ".join(parts))
+
+
+main()

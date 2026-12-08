@@ -1,4 +1,29 @@
 {
-  "model": "sonnet",
-  "theme": "dark"
+  "theme": "dark-ansi",
+  "spinnerVerbs": {
+    "mode": "replace",
+    "verbs": [
+      "Leveling up",
+      "Grinding XP",
+      "Loading level",
+      "Casting spell",
+      "Questing",
+      "Respawning",
+      "Crafting",
+      "Powering up",
+      "Fighting the boss",
+      "Speedrunning",
+      "Unlocking achievement",
+      "Collecting coins",
+      "Charging laser",
+      "Mining blocks",
+      "Spawning code",
+      "Comboing",
+      "Saving game",
+      "Exploring the map",
+      "Upgrading gear",
+      "Defeating bugs"
+    ]
+  },
+  "spinnerTipsEnabled": false
 }

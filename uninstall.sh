@@ -7,7 +7,16 @@ systemctl --user disable --now claude-free-proxy 2>/dev/null
 rm -f ~/.config/systemd/user/claude-free-proxy.service
 systemctl --user daemon-reload
 rm -rf ~/.local/share/claude-free-proxy ~/.config/claude-free
-rm -f ~/.local/bin/claude-launcher ~/.local/bin/claude-free-usage ~/.local/bin/claude-free-keys \
-      ~/.local/share/applications/claude-launcher.desktop ~/.local/share/icons/claude-launcher.svg
+rm -f ~/.local/bin/claude-launcher ~/.local/bin/claude-launcher-game ~/.local/bin/claude-launcher-classic \
+      ~/.local/bin/claude-free-usage ~/.local/bin/claude-free-statusline ~/.local/bin/claude-free-keys \
+      ~/.local/share/applications/claude-launcher.desktop ~/.local/share/icons/claude-launcher.svg \
+      ~/.local/share/icons/hicolor/scalable/apps/claude-launcher.svg
+# remove the neon "Claude Game" terminal profile (your default profile is untouched)
+UUID=c1a0de9a-6a3e-4c0d-9e11-c1a0de9a3e11
+if command -v gsettings >/dev/null && gsettings list-schemas 2>/dev/null | grep -qx org.gnome.Terminal.ProfilesList; then
+  L=$(gsettings get org.gnome.Terminal.ProfilesList list)
+  gsettings set org.gnome.Terminal.ProfilesList list "$(sed "s/, '$UUID'//; s/'$UUID', //" <<<"$L")"
+  dconf reset -f "/org/gnome/terminal/legacy/profiles:/:$UUID/" 2>/dev/null
+fi
 sed -i '/# >>> free-claude-code-setup >>>/,/# <<< free-claude-code-setup <<</d' ~/.bashrc
 echo "Removed. To also delete your free keys and history:  rm -rf ~/.claude-free ~/.claude-local"

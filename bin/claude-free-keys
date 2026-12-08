@@ -15,10 +15,25 @@ ask() {  # provider, label, url
   fi
   unset KEY
 }
-echo "Free AI keys for claude-free. Use at least one; more keys = more free requests per day."
-ask gemini     "Google Gemini (recommended, default model)" "https://aistudio.google.com/apikey"
-ask openrouter "OpenRouter (NVIDIA Nemotron + other free models; set a \$0 credit limit)" "https://openrouter.ai/settings/keys"
-ask groq       "Groq (very fast, small jobs)" "https://console.groq.com/keys"
+askid() {  # file, label, hint  (not secret, shown while typing)
+  local f="$K/$1" state="not set"
+  [ -s "$f" ] && state="saved"
+  echo "  $2  (currently: $state)"
+  read -rp "  $3: " V < /dev/tty
+  V="$(printf '%s' "$V" | tr -d '[:space:]')"
+  [ -n "$V" ] && { (umask 077; printf '%s' "$V" > "$f"); echo "  saved"; }
+}
+echo "Free AI keys for claude-free. Use at least one; more keys = more free AI per day."
+echo "claude-free picks the best model for each job and switches when one runs out."
+ask munito     "Munito AI (main brain: ~6M free tokens/day)" "https://munito.ai  (sign up -> API keys)"
+ask gemini     "Google Gemini (reads images, first backup)" "https://aistudio.google.com/apikey"
+ask zai        "Z.ai GLM (fast backup)" "https://z.ai/manage-apikey/apikey-list"
+ask openrouter "OpenRouter (NVIDIA Nemotron; set a \$0 credit limit)" "https://openrouter.ai/settings/keys"
+ask cloudflare "Cloudflare Workers AI (emergency backup; token with 'Workers AI' permission)" "https://dash.cloudflare.com/profile/api-tokens"
+if [ -s "$K/cloudflare-key" ]; then
+  askid cloudflare-account "Cloudflare account ID (32 letters/numbers, on the Workers AI page)" "Account ID, or Enter to keep/skip"
+fi
+ask groq       "Groq (very fast, small background jobs)" "https://console.groq.com/keys"
 if systemctl --user is-enabled claude-free-proxy >/dev/null 2>&1; then
   systemctl --user restart claude-free-proxy && echo && echo "Translator restarted with the new keys."
 fi

@@ -1,12 +1,14 @@
-# Free Claude Code: Pro, Free and Offline
+# Free Claude Code: Pro, Free and Offline · Version 2 🎮
 
-Use **Claude Code** (the AI coding assistant) with **free AI models** from Google Gemini, NVIDIA and Groq, or completely **offline**. Your **Claude Pro** login stays separate, so you can save Pro for important work.
+Use **Claude Code** (the AI coding assistant) with **free AI models**, or completely **offline**, from a friendly **game-style launcher**. Your **Claude Pro** login stays separate, so you can save Pro for important work.
 
-- ✅ **Free models** with automatic switching when one is busy or used up
-- ✅ **Offline mode**: no internet, your code stays on your computer
-- ✅ **Claude Launcher** app: click, choose, start. No typing commands
-- ✅ **Usage meter**: shows how much free usage is left today
-- ✅ **One-line install.** Everyone uses their **own** free keys; nothing is shared
+![Claude Launcher](docs/screenshots/launcher-menu.png)
+
+**What's new in version 2**
+- 🧠 **One AI that picks the model for you.** Six free providers: Munito, Google Gemini, Z.ai, NVIDIA (via OpenRouter), Cloudflare and Groq. When one runs out, the next takes over by itself.
+- ⚡ **Up to ~300 million free tokens a month** (about 10 million a day) when you add all the keys.
+- 💸 **Uses about half the tokens**: old outputs and images are shrunk before they are re-sent.
+- 🎮 **Game-style launcher and terminal**: see how much energy each AI has left, what it's used for and when it refills.
 
 > Unofficial community setup, not made by or affiliated with Anthropic.
 
@@ -17,30 +19,31 @@ Use **Claude Code** (the AI coding assistant) with **free AI models** from Googl
 | | Free mode (online) | Offline mode | Offline "big" model |
 |---|---|---|---|
 | **System** | Ubuntu 24.04+ or Debian 13+ (64-bit) | same | same |
-| **Processor** | 64-bit Intel or AMD | 4+ cores (Intel Core i5 / Ryzen 5 or better) | 4+ cores |
-| **Memory (RAM)** | **4 GB** minimum | **16 GB** (needs ~8 GB free) | **24 GB** (needs ~15 GB free) |
-| **Free disk space** | **3 GB** | +7 GB | +13 GB |
+| **Processor** | 64-bit Intel or AMD | 4+ cores | 4+ cores |
+| **Memory (RAM)** | **4 GB** | **8 GB** (needs ~4 GB free) | **24 GB** (needs ~15 GB free) |
+| **Free disk space** | **3 GB** | +3 GB | +13 GB |
 | **Internet** | Needed | Only for installing | Only for installing |
-| **Graphics card** | Not needed | Not needed (a GPU makes it much faster) | Not needed |
-| **Accounts** | One free key: Google, OpenRouter or Groq | none | none |
+| **Graphics card** | Not needed | Not needed (a GPU makes it faster) | Not needed |
+| **Accounts** | At least one free key (see below) | none | none |
 
-The Claude Launcher app works on the normal Ubuntu (GNOME) desktop. On other desktops, use the commands in a terminal.
-
-<sub>Tested on a laptop with an Intel Core i5-1035G1, 24 GB RAM and no graphics card: free models answer in seconds; offline takes 1–2 minutes for the first reply.</sub>
+The launcher and game terminal work on the normal Ubuntu (GNOME) desktop. On other desktops, use the commands in a terminal.
 
 ---
 
-## 2. Get your free key(s) (5 minutes)
+## 2. Get your free keys (10 minutes)
 
-You need **at least one**. More keys mean more free use per day.
+You need **at least one**. Every extra key adds more free AI per day. None need a credit card.
 
-| Provider | Get a free key here | Notes |
-|---|---|---|
-| ⭐ **Google Gemini** (recommended) | https://aistudio.google.com/apikey | Sign in with Google → **Create API key** |
-| **OpenRouter** (NVIDIA models) | https://openrouter.ai/settings/keys | Sign up → **Create key** → set its **credit limit to 0** so it can never charge you |
-| **Groq** (very fast) | https://console.groq.com/keys | Sign up → **Create API Key** |
+| | Provider | Get a free key | Free per day | Used for |
+|---|---|---|---|---|
+| 🧠 | ⭐ **Munito AI** | https://munito.ai → API keys | ~6M tokens | Main brain: writes your code |
+| 👁 | ⭐ **Google Gemini** | https://aistudio.google.com/apikey | ~1,000 requests | Reads images, first backup |
+| ⚡ | **Z.ai (GLM)** | https://z.ai/manage-apikey/apikey-list | not published | Fast backup |
+| 🐉 | **OpenRouter** (NVIDIA) | https://openrouter.ai/settings/keys | ~50 requests | Big-model backup. Set the key's **credit limit to 0** |
+| ☁ | **Cloudflare Workers AI** | https://dash.cloudflare.com/profile/api-tokens | ~20–25 big requests | Emergency backup. Needs a token *and* your account ID |
+| 🏃 | **Groq** | https://console.groq.com/keys | 1,000 small requests | Small background jobs |
 
-None of them need a credit card. Keep your keys private and never post them online.
+Keep your keys private and never post them online.
 
 ---
 
@@ -48,45 +51,113 @@ None of them need a credit card. Keep your keys private and never post them onli
 
 **Step 1.** Open the **Terminal**: press <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>T</kbd>.
 
-**Step 2.** Copy this line, paste it into the Terminal with <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd>, and press <kbd>Enter</kbd>:
+**Step 2.** Copy this line, paste it with <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd>, and press <kbd>Enter</kbd>:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/iamnippon/free-claude-code-setup/main/setup.sh | bash
 ```
 
 **Step 3.** Answer the questions:
-- **Password:** type your computer password. Nothing shows while you type; that's normal.
-- **Keys:** paste each key you made, with <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd>, then press <kbd>Enter</kbd>. The key stays hidden. Press <kbd>Enter</kbd> to skip any you don't have.
-- **Offline mode?** Answer **Y** if you have 16 GB RAM or more, otherwise **N**.
+- **Password:** your computer password. Nothing shows while you type; that's normal.
+- **Keys:** paste each key, then press <kbd>Enter</kbd>. The key stays hidden. Press <kbd>Enter</kbd> to skip any you don't have.
+- **Offline mode?** Answer **Y** if you have 8 GB RAM or more.
 
-**Step 4.** When it says **Done!**, close the Terminal.
+**Step 4.** When it says **Done!**, close the Terminal. ✅
 
-That's all. ✅
+Already on version 1? Run the same line again. Your keys are kept; then run `claude-free-keys` to add the new providers.
 
 ---
 
 ## 4. How to use it
 
-**Easiest:** press the <kbd>Super</kbd> (Windows-logo) key, type **Claude Launcher**, and open it.
-1. Choose **Claude Free**, **Pro** or **Offline**.
-2. Choose a model. The default is fine.
-3. Choose your project folder.
+### The launcher
 
-Claude Code opens, ready to use.
+Press the <kbd>Super</kbd> (Windows-logo) key, type **Claude Launcher**, and open it. Look for the robot icon.
 
-**Or in a terminal**, inside your project folder:
+| Key | What it does |
+|---|---|
+| <kbd>←</kbd> <kbd>→</kbd> <kbd>↑</kbd> <kbd>↓</kbd> + <kbd>Enter</kbd> | Choose a mode and start |
+| <kbd>1</kbd>–<kbd>8</kbd> | Jump straight to a mode |
+| <kbd>F</kbd> | Change the project folder |
+| <kbd>R</kbd> | Refresh the energy bars |
+| <kbd>Esc</kbd> | Back / quit |
+
+| Mode | What it uses |
+|---|---|
+| ⚡ **Claude Free** | Free cloud AI, best model picked for you |
+| 👑 **Claude Pro** | Your Claude Pro plan, for important work |
+| 📴 **Offline** / 🐉 **Offline Big** | AI on your own computer, no internet |
+| 💬 **Quick Chat** | Fast offline answers, no file editing |
+| 📊 **Energy Left** | How much free AI is left, per provider |
+| 📡 **Scan Models** | Which free models are online right now |
+| 🧰 **Backup Free** | Use only if Claude Free won't start |
+
+### Energy Left: how much is left, and when it refills
+
+One card per AI: what it's used for, an energy bar, **READY / BUSY / USED UP**, what's left, and a refill countdown.
+
+![Energy Left screen](docs/screenshots/energy.png)
+
+### Scan Models: who is online
+
+Green means online (with its answer time), yellow means busy or slow, red means used up for today. Yellow and red are fine: Claude Free skips them automatically.
+
+![Scan Models screen](docs/screenshots/scan.png)
+
+### The game terminal
+
+Claude opens in a neon **Claude Game** terminal (your normal terminal profile is not changed). The bar at the bottom is your **HUD**:
+
+![Claude Free in the game terminal](docs/screenshots/terminal.png)
+
+| HUD shows | Meaning |
+|---|---|
+| 🎮 **PRESS START** | Waiting for your first message |
+| ⚔ **Munito DeepSeek 82% + Google Gemini 18%** | Which AIs wrote this reply, and how much each |
+| **7 moves** | Steps Claude took for this reply |
+| ⚠ **… busy · switching player** | One AI is busy; the next one is taking over |
+| ⚡ **ENERGY ███████░░░ 4.1M** | Munito tokens left today (green → yellow → red) |
+
+While it works, Claude says things like *Leveling up…*, *Casting spell…* or *Defeating bugs…*
+
+### Or in a terminal
+
+Inside your project folder:
 
 | Command | What it uses | Cost |
 |---|---|---|
-| `claude-free` | Free models (Gemini, NVIDIA, Groq), auto-switching | Free |
+| `claude-free` | Free cloud AI, picks the model, switches when one runs out | Free |
 | `claude` | Your Claude Pro plan | Your subscription |
 | `claude-local` | Offline model on your computer | Free |
-| `claude-free-usage` | Shows the free usage left today | — |
+| `claude-free-usage` | Free usage left today (`--details` for more) | — |
 | `claude-free-keys` | Add or change your free keys | — |
 
 **Save your Pro usage:** start with `claude-free`. If it gets stuck on something hard, open a **new** session with `claude` (Pro).
 
 **Privacy:** free providers may learn from what you send. For private or client code, use `claude` (Pro) or `claude-local` (offline).
+
+---
+
+## 5. How much free AI do I get?
+
+With **all six keys**, roughly:
+
+| | Per day | Per month |
+|---|---|---|
+| Munito (3 coding models × 2M) | ~6M tokens | ~180M |
+| Google Gemini, Z.ai, OpenRouter, Cloudflare, Groq together | ~4M tokens | ~120M |
+| **Total** | **~10M tokens** | **~300M tokens** |
+
+About 7M a day is published by the providers; the rest depends on Gemini and Z.ai, which don't publish exact limits. One normal coding task uses about 100K–500K tokens, so that's roughly **20–100 tasks a day**. Providers change their free limits often.
+
+**Refill times:** Munito, OpenRouter and Cloudflare at midnight UTC · Gemini at midnight US Pacific · Groq every 24 hours.
+
+### How version 2 saves tokens
+
+- Claude keeps up to **120K tokens** of conversation, then summarises the oldest part.
+- File reads are capped at **12K tokens** and command output at **15K characters**.
+- Old tool outputs are shortened and old images replaced by a short note before they are sent again.
+- Images go only to models that can see them, so a text-only model is never sent an image.
 
 ---
 
@@ -107,11 +178,12 @@ AI coding tools such as Claude Code, Codex, Cursor and Gemini CLI read [`AGENTS.
 | Problem | Fix |
 |---|---|
 | `claude-free: command not found` | Close the Terminal and open a new one |
-| Says "overloaded" or hangs | Press <kbd>Esc</kbd>, type `/model gemini-lite`, and try again |
+| HUD says *busy · switching player* for a long time | Open **Scan Models**. If all are red, today's free use is finished: use Pro or Offline |
 | "Can't connect" | Run `systemctl --user restart claude-free-proxy` |
-| `429`, "quota" or "limit" | Today's free use is finished. Use `claude` (Pro) or `claude-local`, or wait for the reset (`claude-free-usage` shows when) |
 | `401` or "invalid key" | Make a new key, then run `claude-free-keys` |
-| Offline is very slow | Normal on a laptop: the first reply takes 1–2 minutes. Close Chrome and keep it plugged in |
+| Launcher looks like the old grey menu | Install the GTK parts: `sudo apt install python3-gi gir1.2-gtk-4.0` |
+| Offline: "issue with the selected model" | Run `ollama pull qwen3.5:2b` |
+| Offline is slow | Normal on a laptop: the first reply takes 1–2 minutes. Close Chrome and keep it plugged in |
 
 More problems and fixes: [AGENTS.md](AGENTS.md#troubleshooting).
 
@@ -119,28 +191,55 @@ More problems and fixes: [AGENTS.md](AGENTS.md#troubleshooting).
 
 ## Update or remove
 
-- **Update:** run the install line again. Your keys are kept.
+- **Update:** run the install line again. Your keys and settings are kept.
 - **Remove:** `~/free-claude-code-setup/uninstall.sh`. This keeps your keys, Claude Code and your Pro login.
 
 <details>
-<summary><b>Free models: which to choose (for advanced users)</b></summary>
+<summary><b>How it works (for advanced users)</b></summary>
 
-Switch inside `claude-free` with `/model <name>`, or list them with `claude-free-models`.
+Claude Code can talk to any Anthropic-compatible server. `claude-free` points it at a small local translator (LiteLLM on `127.0.0.1:4000`). For every request, the translator:
 
-| Rating | `/model …` | Best for |
-|---|---|---|
-| ✅ Good: heavy + light | `gemini-lite` (default) | Everything; most reliable |
-| ✅ Good: heavy work | `nemotron-ultra` | Big changes and hard bugs. NVIDIA 550B, the strongest; sometimes busy |
-| ✅ Good: light work | `nemotron-fast`, `openrouter-free` | Quick edits and questions |
-| ⚠️ Small jobs only | `groq-oss-20b`, `groq-oss-120b`, `gemma` | Used automatically for background jobs |
-| ❌ Avoid | `gemini-flash` | Tiny free limit |
+1. Picks the kind of job: **main** (coding), **vision** (has an image), **long** (very long conversation) or **fast** (small background job).
+2. Takes the first model for that job that hasn't used up its daily limit:
 
-When a model is busy or used up, it automatically moves on: `gemini-lite` → `nemotron-ultra` → `openrouter-free` → `nemotron-fast`. Free models change often; edit `~/.local/share/claude-free-proxy/config.yaml` to add or swap them.
+| Job | Order |
+|---|---|
+| Main | Munito DeepSeek → Munito GLM → Gemini Flash-Lite → Z.ai GLM → Munito DeepSeek-V4 → NVIDIA Nemotron → Cloudflare gpt-oss → OpenRouter |
+| Images | Gemini → Munito Qwen → Gemma → OpenRouter |
+| Long | Gemini Flash-Lite → Munito DeepSeek → Munito GLM → Z.ai GLM |
+| Fast | Groq gpt-oss-20b → Munito GLM → Z.ai GLM → Gemini Flash-Lite |
 
-Approximate free limits: OpenRouter ~50 requests/day (resets at midnight UTC); Gemini varies (resets at midnight US Pacific); Groq 1,000 small requests/day. One Claude Code task uses 10–50 requests.
+3. If a model is busy or hits its limit, switches to the next one and remembers it until the provider's refill time.
 
-**How it works:** Claude Code can talk to any Anthropic-compatible server. `claude-free` points it at a small local translator (LiteLLM on `127.0.0.1:4000`). The translator forwards requests to Gemini, OpenRouter, Groq or Ollama and switches providers when one is busy. Each command uses its own settings folder (`~/.claude-free`, `~/.claude-local`), so your Pro login in `~/.claude` is never touched.
+To force one model: `CLAUDE_FREE_MODEL=<name> claude-free`; list them with `claude-free-models`. Edit `~/.local/share/claude-free-proxy/config.yaml` to add or swap models.
+
+Each command uses its own settings folder (`~/.claude-free`, `~/.claude-local`), so your Pro login in `~/.claude` is never touched. Keys are stored only in `~/.claude-free/<provider>-key` (readable by you only).
+
+**Providers not used:** Mistral (its free plan no longer includes the API), Cerebras (needs a card), NVIDIA direct (not available in every country; NVIDIA models come through OpenRouter instead).
 </details>
+
+---
+
+## Version history
+
+### Version 2 (December 2026): smarter, cheaper, game-style
+- **One AI for everything:** `claude-free` now picks the model for each request (coding, images, long chats, small jobs). No more choosing models by hand.
+- **More free providers:** added **Munito AI** (main brain, ~6M tokens/day), **Z.ai GLM** and **Cloudflare Workers AI**, next to Google Gemini, OpenRouter/NVIDIA and Groq. Up to **~300M free tokens a month**.
+- **Automatic switching on limits:** when a provider runs out, it is skipped until its refill time, and the next one takes over.
+- **Token saving:** about **half the tokens** per task: smaller context, capped file reads and command output, old outputs and images shrunk before re-sending.
+- **Game-style launcher** (GTK 4): neon mode tiles, keyboard controls, project picker, live energy bars, an **Energy Left** screen with per-provider cards and refill countdowns, and a **Scan Models** screen with green/yellow/red lamps.
+- **Game terminal:** neon **Claude Game** terminal profile, game "thinking" words and a **HUD** showing which AI wrote each reply and how much energy is left.
+- **New robot icon** for the launcher.
+- **Offline mode is lighter:** now uses `qwen3.5:2b` (needs ~4 GB free RAM instead of ~8 GB).
+- The old simple launcher is kept as a fallback if GTK 4 is missing.
+
+### Version 1: first release
+- **Three ways to run Claude Code:** `claude` (Pro), `claude-free` (free cloud models) and `claude-local` (offline with Ollama), each with its own settings folder so the Pro login is never touched.
+- **Free models** from Google Gemini, NVIDIA (via OpenRouter) and Groq through a local LiteLLM translator, with a fixed fallback order.
+- **Offline mode** with `qwen3.5:9b`, plus `gpt-oss:20b` as the big model.
+- **Claude Launcher** (simple menu): choose Pro, Free or Offline, then a model, then a folder.
+- **`claude-free-usage`** text meter for today's free usage, and **`claude-free-keys`** to save keys with hidden input.
+- **One-line install**, uninstaller, and an `AGENTS.md` guide so any AI assistant can help with setup.
 
 ## License
 

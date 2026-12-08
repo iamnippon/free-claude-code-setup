@@ -1,0 +1,158 @@
+#!/bin/bash
+# Claude Launcher: pick Pro / Free / Offline, a free model and a project folder,
+# then open Claude Code in a terminal. Made 2 Dec 2026. Needs: zenity, gnome-terminal.
+# Nothing runs in the background; provider checks only happen when you click them.
+
+export PATH="$HOME/.local/bin:$HOME/.npm-global/bin:$PATH"
+TITLE="Claude Launcher"
+CONF_DIR="$HOME/.config/claude-launcher"
+LAST_DIR_FILE="$CONF_DIR/last-folder"
+PROXY_CONFIG="$HOME/.local/share/claude-free-proxy/config.yaml"
+PROXY_URL="http://127.0.0.1:4000"
+mkdir -p "$CONF_DIR"
+
+# ---------- helpers ----------
+proxy_up() { curl -s -m 3 -o /dev/null "$PROXY_URL/health/liveliness"; }
+
+describe_model() {   # prints: category|description   (tested 2 Dec 2026)
+  case "$1" in
+    gemini-lite)     echo "1 GOOD - heavy + light|Google Flash-Lite. Fast, handles big tasks, tools and images" ;;
+    glm-flash)       echo "1 GOOD - heavy + light|Z.ai GLM-4.7-Flash. Very fast (~2 s), good at code + tools. Text only" ;;
+    glm-flash-old)   echo "2 SLOW - backup only|Z.ai GLM-4.5-Flash. Works but slow (~1 min per step)" ;;
+    nemotron-ultra)  echo "1 GOOD - heavy work|NVIDIA 550B via OpenRouter. Strongest free model. Shares OpenRouter's ~50/day" ;;
+    nemotron-fast)   echo "1 GOOD - light work|NVIDIA via OpenRouter. Quick edits and questions. Shares OpenRouter's ~50/day" ;;
+    openrouter-free) echo "1 GOOD - light work|OpenRouter picks any free model. Quality varies. Shares ~50/day" ;;
+    groq-oss-20b)    echo "2 SMALL JOBS ONLY|Groq. Very fast but too small for real tasks (used for background jobs)" ;;
+    groq-oss-120b)   echo "2 SMALL JOBS ONLY|Groq. Very fast but too small for real tasks" ;;
+    gemma)           echo "2 SMALL JOBS ONLY|Google Gemma. Free limit too small for real tasks; often busy" ;;
+    gemini-flash)    echo "3 AVOID - problems|Google Flash. Tiny free daily limit and often 'high demand'" ;;
+    *)               echo "9 UNKNOWN|" ;;
+  esac
+}
+
+free_models() { grep -E '^  - model_name:' "$PROXY_CONFIG" 2>/dev/null | awk '{print $3}' | grep -v -e '^free' -e '^auto' -e '^local-' -e quick; }
+
+pick_folder() {
+  local start="$HOME/Projects"
+  [ -s "$LAST_DIR_FILE" ] && [ -d "$(cat "$LAST_DIR_FILE")" ] && start="$(cat "$LAST_DIR_FILE")"
+  [ -d "$start" ] || start="$HOME"
+  local dir
+  dir=$(zenity --file-selection --directory --title="$TITLE - choose your project folder" --filename="$start/") || return 1
+  [ -d "$dir" ] || return 1
+  printf '%s' "$dir" > "$LAST_DIR_FILE"
+  printf '%s' "$dir"
+}
+
+open_terminal() {  # $1 = folder, $2 = window title, $3 = command to run (bash functions allowed)
+  local dir="$1" title="$2" cmd="$3"
+  # bash -i loads ~/.bashrc, so claude-free / claude-local are available.
+  # After Claude Code exits, the window stays open as a normal shell.
+  gnome-terminal --profile="Claude Game" --title="$title" --working-directory="$dir" -- bash -ic "$cmd; echo; echo '[$title finished - you can type commands here or close this window]'; exec bash" &
+}
+
+check_providers() {
+  if ! proxy_up; then
+    zenity --question --title="$TITLE" --width=420 \
+      --text="The free-model translator isn't running.\n\nStart it now?" || return
+    systemctl --user start claude-free-proxy
+    for _ in $(seq 1 30); do proxy_up && break; sleep 2; done
+    proxy_up || { zenity --error --title="$TITLE" --text="The translator didn't start.\nTry: systemctl --user restart claude-free-proxy"; return; }
+  fi
+  local out; out=$(mktemp)
+  (
+    echo "# Asking each free model a tiny question (uses one request each)..."
+    python3 -I - "$PROXY_URL" "$(cat "$HOME/.claude-free/proxy-key")" $(free_models | grep -v -e glm-flash-old) > "$out" 2>&1 <<'PY'
+import json, sys, time, urllib.request, urllib.error
+url, key, models = sys.argv[1], sys.argv[2], sys.argv[3:]
+print(f"Free model check  -  {time.strftime('%d %b %Y, %H:%M')}\n")
+print(f"{'MODEL':<17}{'RESULT':<10}{'TIME':>7}   ANSWERED BY")
+print("-" * 72)
+for m in models:
+    body = json.dumps({"model": m, "max_tokens": 200,
+                       "messages": [{"role": "user", "content": "Reply with exactly: ok"}]}).encode()
+    req = urllib.request.Request(url + "/v1/messages", body, {
+        "content-type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01"})
+    t = time.time()
+    try:
+        d = json.load(urllib.request.urlopen(req, timeout=60))
+        served = d.get("model", "?")
+        short = served.split("/")[-1].replace(":free", "")
+        note = "itself" if served == m else f"busy -> {short} answered"
+        print(f"{m:<17}{'OK':<10}{time.time()-t:>6.1f}s   {note}")
+    except urllib.error.HTTPError as e:
+        msg = e.read().decode(errors="replace")[:60].replace("\n", " ")
+        print(f"{m:<17}{'FAILED':<10}{time.time()-t:>6.1f}s   HTTP {e.code} {msg}")
+    except Exception as e:
+        print(f"{m:<17}{'FAILED':<10}{time.time()-t:>6.1f}s   {type(e).__name__}")
+print("\nitself = that model answered.")
+print("busy -> X answered = it was busy or out of quota, so another free model")
+print("answered automatically (that's fine; it's how claude-free keeps working).")
+PY
+    echo "100"
+  ) | zenity --progress --pulsate --auto-close --no-cancel --title="$TITLE" --width=420 --text="Checking free models..."
+  zenity --text-info --title="$TITLE - free model status" --width=900 --height=460 --font="Monospace 10" --filename="$out"
+  rm -f "$out"
+}
+
+show_usage() {
+  local out; out=$(mktemp)
+  ( echo "# Checking how much free usage is left..."
+    "$HOME/.local/bin/claude-free-usage" > "$out" 2>&1
+    echo "100" ) | zenity --progress --pulsate --auto-close --no-cancel --title="$TITLE" --width=420 --text="Checking usage..."
+  if ! zenity --text-info --title="$TITLE - free usage" --width=820 --height=420 --font="Monospace 12" \
+        --ok-label="Close" --cancel-label="Show details" --filename="$out"; then
+    "$HOME/.local/bin/claude-free-usage" --details --no-live > "$out" 2>&1
+    zenity --text-info --title="$TITLE - free usage (details)" --width=1000 --height=560 --font="Monospace 10" \
+      --ok-label="Close" --cancel-label="Back" --filename="$out"
+  fi
+  rm -f "$out"
+}
+
+# ---------- main menu ----------
+while true; do
+  proxy_state="running"; proxy_up || proxy_state="not running (starts automatically when needed)"
+  choice=$(zenity --list --radiolist --title="$TITLE" --width=720 --height=470 \
+    --text="What do you want to start?\n<small>Free-model translator: $proxy_state</small>" \
+    --column="" --column="Option" --column="What it is" --hide-column=2 --print-column=2 \
+    TRUE  free    "Claude Free - online, free, picks the model for you" \
+    FALSE pro     "Claude Pro - real Claude models (important work)" \
+    FALSE local   "Claude Offline - no internet (first reply ~1-2 min)" \
+    FALSE big     "Claude Offline (big) - stronger, slower; close Chrome first" \
+    FALSE chat    "Quick offline chat - fast answers, no file editing" \
+    FALSE usage   "Free usage left today" \
+    FALSE check   "Check which free models are working" \
+    FALSE direct  "Claude Free (backup) - only if Claude Free won't start") || exit 0
+  [ -z "$choice" ] && exit 0
+  [ "$choice" = "check" ] && { check_providers; continue; }
+  [ "$choice" = "usage" ] && { show_usage; continue; }
+  break
+done
+
+case "$choice" in
+  free)
+    dir=$(pick_folder) || exit 0
+    open_terminal "$dir" "Claude Free" "claude-free"
+    ;;
+  pro)
+    dir=$(pick_folder) || exit 0
+    open_terminal "$dir" "Claude Pro" "claude"
+    ;;
+  local|big)
+    avail=$(free -g | awk '/Mem/{print $7}')
+    need=4; [ "$choice" = "big" ] && need=15
+    msg="Offline mode runs entirely on this laptop (no internet needed).\n\n• First reply: about 1-2 minutes (longer for the big model). Later replies are quicker.\n• It's a small model: fine for small edits and questions, not big projects.\n• Keep the laptop plugged in.\n• Free RAM now: ${avail} GB (needs about ${need} GB)."
+    [ "$avail" -lt "$need" ] && msg="$msg\n\n<b>Not enough free RAM - close Chrome or other big apps first.</b>"
+    zenity --question --title="$TITLE" --width=460 --text="$msg\n\nContinue?" || exit 0
+    dir=$(pick_folder) || exit 0
+    if [ "$choice" = "big" ]; then open_terminal "$dir" "Claude Offline (big)" "claude-local-big"
+    else open_terminal "$dir" "Claude Offline" "claude-local"; fi
+    ;;
+  chat)
+    open_terminal "$HOME" "Quick offline chat" "echo 'Type your question. Type /bye to quit.'; ollama run qwen3.5:2b --think=false"
+    ;;
+  direct)
+    dir=$(pick_folder) || exit 0
+    open_terminal "$dir" "Claude Free (backup)" "claude-free-direct"
+    ;;
+esac
+exit 0

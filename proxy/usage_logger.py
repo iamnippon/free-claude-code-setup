@@ -4,9 +4,11 @@ Writes one JSON line per model attempt to ~/.claude-free/usage.log:
 time, model asked for (group), provider, real model, tokens, ok/failed, short error.
 No keys and no message contents are recorded.
 """
+import datetime as dt
 import json
 import os
 import time
+from zoneinfo import ZoneInfo
 
 from litellm.integrations.custom_logger import CustomLogger
 
@@ -25,12 +27,13 @@ def _write(kwargs, ok):
             msg = str(slo.get("error_str") or info.get("error_message") or "")
             if "CachedContent" in msg or "cachedContents" in msg:
                 err = "cache-not-allowed (free tier)"
-            elif "PerDay" in msg or "per-day" in msg or "per day" in msg:
+            elif any(x in msg for x in ("PerDay", "per-day", "per day", "1113", "daily_limit", "daily limit", "neurons")):
                 err = err + " daily-limit"
+                _mark_used_up(slo.get("custom_llm_provider") or "", slo.get("model_group") or "")
         line = {
             "t": time.strftime("%Y-%m-%dT%H:%M:%S"),
             "group": slo.get("model_group") or "",
-            "provider": slo.get("custom_llm_provider") or "",
+            "provider": PROVIDER.get(slo.get("model_group") or "", "") if slo.get("custom_llm_provider") == "hosted_vllm" else (slo.get("custom_llm_provider") or ""),
             "model": slo.get("model") or kwargs.get("model") or "",
             "in": slo.get("prompt_tokens") or 0,
             "out": slo.get("completion_tokens") or 0,
@@ -44,6 +47,137 @@ def _write(kwargs, ok):
             f.write(json.dumps(line) + "\n")
     except Exception:
         pass  # logging must never break a request
+
+
+# ---------------- automatic model choice ("auto" / "auto-fast") ----------------
+# Order = best first. A model whose provider said "daily limit reached" is skipped
+# until that provider's reset; a busy model is skipped by LiteLLM's 60 s cooldown and the
+# fallbacks in config.yaml. Edit these lists to change the preference.
+ORDER = {
+    "main":   ["munito-deepseek", "munito-glm", "gemini-lite", "glm-flash", "munito-deepseek-v4",
+               "nemotron-ultra", "cf-oss-120b", "openrouter-free", "nemotron-fast"],
+    "vision": ["vision-gemini", "munito-qwen", "gemma", "openrouter-free"],    # request contains an image
+    "long":   ["gemini-lite", "munito-deepseek", "munito-glm", "glm-flash"],   # very long conversation
+    "fast":   ["groq-oss-20b", "munito-glm", "glm-flash-quick", "gemini-lite"],  # Claude Code background jobs
+}
+PROVIDER = {"gemini-lite": "gemini", "vision-gemini": "gemini", "gemma": "gemini", "gemini-flash": "gemini",
+            "glm-flash": "zai", "glm-flash-quick": "zai", "glm-flash-old": "zai",
+            "nemotron-ultra": "openrouter", "nemotron-fast": "openrouter", "openrouter-free": "openrouter",
+            "groq-oss-20b": "groq", "groq-oss-120b": "groq",
+            "munito-deepseek": "munito", "munito-deepseek-v4": "munito", "munito-glm": "munito", "munito-qwen": "munito",
+            "cf-oss-120b": "cloudflare", "cf-glm-flash": "cloudflare"}
+ACCOUNT_WIDE = {"openrouter", "cloudflare"}   # one daily limit for the whole account
+USED_UP_FILE = os.path.expanduser("~/.claude-free/used-up.json")
+LONG_CHARS = 120_000 * 4      # about 120K tokens
+
+
+def _next_reset(provider):
+    now = dt.datetime.now(dt.timezone.utc)
+    if provider == "gemini":      # midnight Pacific
+        pt = now.astimezone(ZoneInfo("America/Los_Angeles"))
+        return (pt + dt.timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0).timestamp()
+    if provider in ("openrouter", "munito", "cloudflare"):  # midnight UTC
+        return (now + dt.timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0).timestamp()
+    return time.time() + 3600     # others (Z.ai, Groq): look again in 1 hour
+
+
+def _load_used_up():
+    try:
+        d = json.load(open(USED_UP_FILE))
+        return {k: v for k, v in d.items() if v > time.time()}
+    except Exception:
+        return {}
+
+
+def _mark_used_up(provider, group):
+    """provider for account-wide limits (Gemini per model, OpenRouter whole account)."""
+    try:
+        d = _load_used_up()
+        provider = PROVIDER.get(group, provider)
+        key = provider if provider in ACCOUNT_WIDE else (group or provider)
+        d[key] = _next_reset(provider)
+        fd = os.open(USED_UP_FILE, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w") as f:
+            json.dump(d, f)
+    except Exception:
+        pass
+
+
+def _available(name, used_up):
+    base = name.replace("-quick", "")
+    return name not in used_up and base not in used_up and PROVIDER.get(name) not in used_up
+
+
+def _has_image(messages):
+    for m in messages or []:
+        c = m.get("content") if isinstance(m, dict) else None
+        if isinstance(c, list):
+            for part in c:
+                if isinstance(part, dict):
+                    if part.get("type") in ("image", "image_url"):
+                        return True
+                    if part.get("type") == "tool_result" and _has_image([{"content": part.get("content")}]):
+                        return True
+    return False
+
+
+def _choose(data):
+    kind = "fast" if data.get("model") == "auto-fast" else "main"
+    if _has_image(data.get("messages")):
+        kind = "vision"
+    elif kind == "main" and len(json.dumps(data.get("messages", ""))) + len(json.dumps(data.get("system", ""))) > LONG_CHARS:
+        kind = "long"
+    used_up = _load_used_up()
+    for name in ORDER[kind]:
+        if _available(name, used_up):
+            return name
+    return ORDER[kind][0]   # everything used up: try the first one anyway (it will say so)
+
+
+# ---------------- token saving ----------------
+# Claude Code re-sends the WHOLE conversation on every step. Old file contents,
+# command output and images are the bulk of it, and the model has already seen
+# and used them. So in older messages (all but the last KEEP_RECENT) we:
+#   - replace images with a short note (the model already described them)
+#   - shorten long tool outputs to their start and end
+# The model can always read the file / run the command again if it needs it.
+KEEP_RECENT = 6
+OLD_OUTPUT_MAX = 4000      # characters kept from an old tool output (about 1,000 tokens)
+
+
+def _shorten(text):
+    if len(text) <= OLD_OUTPUT_MAX:
+        return text
+    head, tail = text[:OLD_OUTPUT_MAX - 800], text[-600:]
+    cut = len(text) - len(head) - len(tail)
+    return f"{head}\n[... {cut:,} characters of this old output hidden to save tokens; read/run again if needed ...]\n{tail}"
+
+
+def _trim_block(block):
+    if not isinstance(block, dict):
+        return block
+    t = block.get("type")
+    if t in ("image", "image_url", "document"):
+        return {"type": "text", "text": "[image/document shown earlier in the conversation; removed to save tokens]"}
+    if t == "text" and isinstance(block.get("text"), str):
+        block["text"] = _shorten(block["text"])
+    if t == "tool_result":
+        c = block.get("content")
+        if isinstance(c, str):
+            block["content"] = _shorten(c)
+        elif isinstance(c, list):
+            block["content"] = [_trim_block(x) for x in c]
+    return block
+
+
+def _trim_history(messages):
+    if not isinstance(messages, list) or len(messages) <= KEEP_RECENT:
+        return
+    for m in messages[:-KEEP_RECENT]:
+        if isinstance(m, dict) and isinstance(m.get("content"), list):
+            m["content"] = [_trim_block(b) for b in m["content"]]
+        elif isinstance(m, dict) and m.get("role") != "user" and isinstance(m.get("content"), str):
+            m["content"] = _shorten(m["content"])
 
 
 def _strip_cache_control(obj):
@@ -66,6 +200,9 @@ class UsageLogger(CustomLogger):
             for k in ("system", "messages", "tools"):
                 if k in data:
                     _strip_cache_control(data[k])
+            if data.get("model") in ("auto", "auto-fast"):
+                _trim_history(data.get("messages"))
+                data["model"] = _choose(data)
             if str(data.get("model", "")).startswith("local-"):
                 # Offline models on this CPU: hidden thinking takes minutes, so switch it off.
                 data["thinking"] = {"type": "disabled"}

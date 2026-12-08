@@ -20,18 +20,22 @@ _claude_ollama() {
   CLAUDE_CODE_SUBAGENT_MODEL="$model" \
   claude --bare --tools Read,Edit,Write,Bash --model "$model" "$@"
 }
-claude-local()     { _claude_ollama local-qwen "$@"; }     # qwen3.5:9b - recommended, can read images
+claude-local()     { _claude_ollama local-qwen "$@"; }     # qwen3.5:2b - small and quick; best for small edits and questions
 claude-local-big() { _claude_ollama local-gpt-oss "$@"; }  # gpt-oss:20b - slower, ~14 GB RAM
 # <<< claude-local <<<
 
 # >>> claude-free >>>  (Claude Code on free models; keeps Pro login separate)
-# claude-free        : Gemini + NVIDIA + OpenRouter through the local translator (auto-fallback)
+# claude-free        : free cloud models; picks the model for each request automatically
+#                      (images -> a model that can see; daily limit hit -> next provider)
 # claude-free-direct : OpenRouter only, no translator (backup if the translator is down)
+# Token saving: 120K context (auto-summarises earlier), file reads capped at 12K tokens,
+# command output at 15K characters; the translator also shrinks old outputs/images.
 # Switch models inside with /model <name>; list: claude-free-models
 _claude_free_env() {
   CLAUDE_CONFIG_DIR="$HOME/.claude-free" ANTHROPIC_API_KEY= \
   ANTHROPIC_DEFAULT_OPUS_MODEL="$2" ANTHROPIC_DEFAULT_SONNET_MODEL="$2" ANTHROPIC_DEFAULT_FABLE_MODEL="$2" \
-  ANTHROPIC_DEFAULT_HAIKU_MODEL="$3" CLAUDE_CODE_SUBAGENT_MODEL="$2" CLAUDE_CODE_MAX_CONTEXT_TOKENS=200000 \
+  ANTHROPIC_DEFAULT_HAIKU_MODEL="$3" CLAUDE_CODE_SUBAGENT_MODEL="$2" CLAUDE_CODE_MAX_CONTEXT_TOKENS=120000 \
+  CLAUDE_CODE_FILE_READ_MAX_OUTPUT_TOKENS=12000 BASH_MAX_OUTPUT_LENGTH=15000 \
   ANTHROPIC_BASE_URL="$1" ANTHROPIC_AUTH_TOKEN="$4" claude --model "$2" "${@:5}"
 }
 claude-free() {
@@ -39,12 +43,13 @@ claude-free() {
     echo "Translator not running; starting it..." >&2; systemctl --user start claude-free-proxy
     for i in $(seq 1 30); do curl -s -m 2 -o /dev/null http://127.0.0.1:4000/health/liveliness && break; sleep 2; done
   fi
-  _claude_free_env http://127.0.0.1:4000 "${CLAUDE_FREE_MODEL:-gemini-lite}" "${CLAUDE_FREE_FAST_MODEL:-groq-oss-20b}" "$(cat "$HOME/.claude-free/proxy-key")" "$@"
+  _claude_free_env http://127.0.0.1:4000 "${CLAUDE_FREE_MODEL:-auto}" "${CLAUDE_FREE_FAST_MODEL:-auto-fast}" "$(cat "$HOME/.claude-free/proxy-key")" "$@"
 }
 claude-free-direct() {
   _claude_free_env https://openrouter.ai/api "${CLAUDE_FREE_MODEL:-openrouter/free}" "${CLAUDE_FREE_FAST_MODEL:-nvidia/nemotron-3.5-lightning:free}" "$(cat "$HOME/.claude-free/openrouter-key")" "$@"
 }
 claude-free-models() {
-  grep -E '^  - model_name:' "$HOME/.local/share/claude-free-proxy/config.yaml" | awk '{print "  " $3}'
+  echo "Normally: auto (picks for you). To force one model: CLAUDE_FREE_MODEL=<name> claude-free"
+  grep -E '^  - model_name:' "$HOME/.local/share/claude-free-proxy/config.yaml" | awk '{print $3}' | grep -v -e '^auto' -e '^local-' -e quick | sed 's/^/  /'
 }
 # <<< claude-free <<<

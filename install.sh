@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# One-command setup: Claude Code with FREE models (Gemini, NVIDIA Nemotron, Groq),
-# optional OFFLINE models (Ollama), and your Claude Pro login kept separate and untouched.
+# One-command setup (version 2): Claude Code with FREE models (Munito, Google Gemini, Z.ai,
+# NVIDIA Nemotron via OpenRouter, Cloudflare, Groq) picked automatically, optional OFFLINE
+# models (Ollama), a game-style launcher, and your Claude Pro login kept separate and untouched.
 #
 #   ./install.sh            # safe to run again (updates files, keeps your keys)
 #
@@ -26,7 +27,7 @@ ask_yes() {  # question, default (y/n)
 # ---------------------------------------------------------------- 1. system packages
 if [[ "$TEST" != 1 ]]; then
   say "Checking system packages"
-  PKGS=(curl git python3-venv python3-pip zenity)
+  PKGS=(curl git python3-venv python3-pip zenity python3-gi gir1.2-gtk-4.0)
   command -v gnome-shell >/dev/null && PKGS+=(gnome-terminal)
   MISSING=()
   for p in "${PKGS[@]}"; do dpkg -s "$p" >/dev/null 2>&1 || MISSING+=("$p"); done
@@ -78,9 +79,28 @@ if [[ ! -s "$KEY_DIR/proxy-key" ]]; then   # password between Claude Code and th
   (umask 077; printf 'sk-local-%s' "$(head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n')" > "$KEY_DIR/proxy-key")
 fi
 [[ -f "$KEY_DIR/limits.json" ]] || cp "$REPO_DIR/config/limits.json" "$KEY_DIR/limits.json"
-[[ -f "$KEY_DIR/settings.json" ]] || cp "$REPO_DIR/config/claude-free-settings.json" "$KEY_DIR/settings.json"
-[[ -f "$LOCAL_DIR/settings.json" ]] || cp "$REPO_DIR/config/claude-local-settings.json" "$LOCAL_DIR/settings.json"
-if ls "$KEY_DIR"/{gemini,openrouter,groq}-key >/dev/null 2>&1; then
+# Claude Code settings for free/offline: game colours, game "thinking" words, energy HUD.
+# Existing settings are kept; only missing keys are added (statusLine only if you have none).
+python3 - "$REPO_DIR" "$KEY_DIR" "$LOCAL_DIR" "$BIN" <<'PY'
+import json, os, sys
+repo, free_dir, local_dir, bin_dir = sys.argv[1:]
+for src, dst, hud in (("claude-free-settings.json", free_dir, True), ("claude-local-settings.json", local_dir, False)):
+    path = os.path.join(dst, "settings.json")
+    try:
+        cur = json.load(open(path))
+    except Exception:
+        cur = {}
+    new = json.load(open(os.path.join(repo, "config", src)))
+    if cur.get("theme") in (None, "dark"):
+        cur["theme"] = new["theme"]
+    for k in ("spinnerVerbs", "spinnerTipsEnabled", "env"):
+        if k in new and k not in cur:
+            cur[k] = new[k]
+    if hud and "statusLine" not in cur:
+        cur["statusLine"] = {"type": "command", "command": os.path.join(bin_dir, "claude-free-statusline"), "padding": 0}
+    json.dump(cur, open(path, "w"), indent=2)
+PY
+if ls "$KEY_DIR"/{munito,gemini,zai,openrouter,cloudflare,groq}-key >/dev/null 2>&1; then
   echo "Keys already saved. To add or change them later: claude-free-keys"
 elif [[ "$TEST" != 1 ]] && have_tty; then
   echo "Make free keys (no credit card) and paste them. At least one is needed."
@@ -92,9 +112,14 @@ fi
 # ---------------------------------------------------------------- 5. commands, launcher, shell
 say "Adding commands and the Claude Launcher app"
 mkdir -p "$BIN" "$HOME/.config/claude-free" "$HOME/.local/share/applications" "$HOME/.local/share/icons"
-install -m 755 "$REPO_DIR"/bin/claude-launcher "$REPO_DIR"/bin/claude-free-usage "$REPO_DIR"/bin/claude-free-keys "$BIN/"
+install -m 755 "$REPO_DIR"/bin/claude-launcher "$REPO_DIR"/bin/claude-launcher-game "$REPO_DIR"/bin/claude-launcher-classic \
+  "$REPO_DIR"/bin/claude-free-usage "$REPO_DIR"/bin/claude-free-statusline "$REPO_DIR"/bin/claude-free-keys "$BIN/"
+mkdir -p "$HOME/.config/claude-launcher"
 cp "$REPO_DIR/shell/claude-free.sh" "$HOME/.config/claude-free/claude-free.sh"
+mkdir -p "$HOME/.local/share/icons/hicolor/scalable/apps"
 cp "$REPO_DIR/assets/claude-launcher.svg" "$HOME/.local/share/icons/claude-launcher.svg"
+cp "$REPO_DIR/assets/claude-launcher.svg" "$HOME/.local/share/icons/hicolor/scalable/apps/claude-launcher.svg"
+command -v gtk-update-icon-cache >/dev/null && gtk-update-icon-cache -f -t "$HOME/.local/share/icons/hicolor" >/dev/null 2>&1 || true
 cat > "$HOME/.local/share/applications/claude-launcher.desktop" <<EOF
 [Desktop Entry]
 Type=Application
@@ -102,7 +127,8 @@ Name=Claude Launcher
 GenericName=AI coding assistant launcher
 Comment=Start Claude Code with Pro, free models or offline
 Exec=$BIN/claude-launcher
-Icon=$HOME/.local/share/icons/claude-launcher.svg
+Icon=claude-launcher
+StartupWMClass=local.claude.launcher
 Terminal=false
 Categories=Development;
 Keywords=claude;ai;code;gemini;ollama;
@@ -120,6 +146,45 @@ case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) export PATH="$HOME/.local/bin:$P
 # <<< free-claude-code-setup <<<
 EOF
   echo "Added to ~/.bashrc"
+fi
+
+# ---------------------------------------------------------------- 5b. neon "Claude Game" terminal profile
+# A NEW GNOME Terminal profile used by the launcher. Your default profile is not changed.
+if [[ "$TEST" != 1 ]] && command -v gnome-terminal >/dev/null && command -v gsettings >/dev/null \
+   && gsettings list-schemas 2>/dev/null | grep -qx org.gnome.Terminal.ProfilesList; then
+  say "Adding the neon 'Claude Game' terminal profile"
+  UUID=c1a0de9a-6a3e-4c0d-9e11-c1a0de9a3e11
+  P="org.gnome.Terminal.Legacy.Profile:/org/gnome/terminal/legacy/profiles:/:$UUID/"
+  gsettings set "$P" visible-name 'Claude Game'
+  gsettings set "$P" use-theme-colors false
+  gsettings set "$P" background-color '#0b0a1a'
+  gsettings set "$P" foreground-color '#e8e6ff'
+  gsettings set "$P" palette "['#1b1836', '#ff5c7a', '#39ff88', '#ffd166', '#5c8cff', '#b48cff', '#3ad7ff', '#cfc9ff', '#4a4480', '#ff8fa3', '#7dffb0', '#ffe29a', '#8fb0ff', '#d2b8ff', '#8ae8ff', '#ffffff']"
+  gsettings set "$P" bold-is-bright true
+  gsettings set "$P" cursor-colors-set true
+  gsettings set "$P" cursor-background-color '#ffd166'
+  gsettings set "$P" cursor-foreground-color '#0b0a1a'
+  gsettings set "$P" cursor-shape 'block'
+  gsettings set "$P" cursor-blink-mode 'on'
+  gsettings set "$P" highlight-colors-set true
+  gsettings set "$P" highlight-background-color '#b48cff'
+  gsettings set "$P" highlight-foreground-color '#0b0a1a'
+  gsettings set "$P" use-system-font false
+  gsettings set "$P" font 'Ubuntu Mono 14'
+  gsettings set "$P" default-size-columns 110
+  gsettings set "$P" default-size-rows 34
+  gsettings set "$P" scrollbar-policy 'never'
+  gsettings set "$P" audible-bell false
+  L=$(gsettings get org.gnome.Terminal.ProfilesList list)
+  if ! grep -q "$UUID" <<<"$L"; then
+    if [[ "$L" == "@as []" || "$L" == "[]" ]]; then
+      D=$(gsettings get org.gnome.Terminal.ProfilesList default | tr -d "'")
+      gsettings set org.gnome.Terminal.ProfilesList list "['$D', '$UUID']"
+    else
+      gsettings set org.gnome.Terminal.ProfilesList list "${L%]}, '$UUID']"
+    fi
+  fi
+  echo "Done (your default terminal profile is unchanged)."
 fi
 
 # ---------------------------------------------------------------- 6. background translator service
@@ -149,8 +214,8 @@ EOF
   # ---------------------------------------------------------------- 7. optional offline mode
   say "Optional: OFFLINE mode (Ollama, runs on your computer)"
   RAM_GB=$(awk '/MemTotal/{printf "%d", $2/1024/1024}' /proc/meminfo)
-  echo "Your computer has ${RAM_GB} GB RAM. Offline mode needs about 8 GB free RAM and 7 GB disk."
-  DEF=n; (( RAM_GB >= 14 )) && DEF=y
+  echo "Your computer has ${RAM_GB} GB RAM. Offline mode needs about 4 GB free RAM and 3 GB disk."
+  DEF=n; (( RAM_GB >= 8 )) && DEF=y
   if ask_yes "Install offline mode (claude-local)?" "$DEF"; then
     command -v ollama >/dev/null || curl -fsSL https://ollama.com/install.sh | sh
     if [[ -d /etc/systemd/system ]] && command -v ollama >/dev/null; then
@@ -158,7 +223,7 @@ EOF
       sudo cp "$REPO_DIR/config/ollama-override.conf" /etc/systemd/system/ollama.service.d/override.conf
       sudo systemctl daemon-reload && sudo systemctl restart ollama || true
       for _ in $(seq 1 15); do ollama list >/dev/null 2>&1 && break; sleep 1; done
-      ollama list | awk '{print $1}' | grep -qx "qwen3.5:9b" || ollama pull qwen3.5:9b
+      ollama list | awk '{print $1}' | grep -qx "qwen3.5:2b" || ollama pull qwen3.5:2b
       echo "Offline mode ready: claude-local.  Bigger (needs ~16 GB RAM): ollama pull gpt-oss:20b  then claude-local-big"
     fi
   else
@@ -168,5 +233,5 @@ fi
 
 say "Done!"
 echo "Open a NEW terminal, go to a project folder and run:   claude-free"
-echo "Or open the app menu and start  Claude Launcher."
+echo "Or open the app menu and start  Claude Launcher  (game-style: arrows + Enter, 1-8, F = project)."
 echo "Your normal  claude  (Pro) login is unchanged."

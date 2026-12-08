@@ -28,7 +28,7 @@ def window_start(provider):
     if provider == "gemini":
         pt = now.astimezone(ZoneInfo("America/Los_Angeles"))
         return pt.replace(hour=0, minute=0, second=0, microsecond=0)
-    if provider == "openrouter":
+    if provider in ("openrouter", "munito", "cloudflare"):
         u = now.astimezone(dt.timezone.utc)
         return u.replace(hour=0, minute=0, second=0, microsecond=0)
     return now - dt.timedelta(hours=24)  # groq and anything else: last 24 h
@@ -175,6 +175,52 @@ def simple_view():
         w(f"  OpenRouter/NVIDIA    YES   {note}  (about {left} of {o_lim} requests left today)")
         usable.append("OpenRouter/NVIDIA")
 
+    # --- Munito (2M tokens/day for EACH of its 3 coding models) ---
+    m_start = window_start("munito")
+    m_rows = [r for r in rows if r.get("provider") == "munito" and r["_t"] >= m_start]
+    left_each = {}
+    for tag, label in (("v4.1", "DeepSeek"), ("glm-5.3", "GLM"), ("deepseek-v4-flash", "DeepSeek-V4")):
+        mr = [r for r in m_rows if tag in r["model"]]
+        used = sum(r.get("in", 0) + r.get("out", 0) for r in mr if r["ok"])
+        q = [r["_t"] for r in mr if not r["ok"] and "daily-limit" in (r.get("err") or "")]
+        okt = [r["_t"] for r in mr if r["ok"]]
+        refused = bool(q) and (not okt or max(q) > max(okt))
+        left_each[label] = 0 if refused else max(2_000_000 - used, 0)
+    total = sum(left_each.values())
+    when, t = next_reset("openrouter")
+    detail = ", ".join(f"{k} {v/1e6:.1f}M" for k, v in left_each.items())
+    if total < 50_000:
+        w(f"  Munito               NO    Used up for today.  Back at {when}")
+        resets.append((t, "Munito", when))
+    else:
+        w(f"  Munito               YES   About {total/1e6:.1f}M of 6M tokens left today  ({detail})")
+        usable.append("Munito")
+
+    # --- Z.ai GLM (no published daily number; limit is requests-at-once) ---
+    z_rows = [r for r in rows if r.get("provider") == "zai" and r["_t"] >= now - dt.timedelta(hours=24)]
+    z_ok = [r["_t"] for r in z_rows if r["ok"]]
+    z_bad = [r["_t"] for r in z_rows if not r["ok"]]
+    z_quota = [r["_t"] for r in z_rows if not r["ok"] and ("1113" in (r.get("err") or "") or "daily-limit" in (r.get("err") or ""))]
+    if z_quota and (not z_ok or max(z_quota) > max(z_ok)):
+        w(f"  Z.ai GLM             NO    Says out of free quota  (try again tomorrow)")
+    elif z_bad and (not z_ok or max(z_bad) > max(z_ok)) and now - max(z_bad) < dt.timedelta(minutes=10):
+        w(f"  Z.ai GLM             BUSY  Busy right now, others will answer  ({len(z_ok)} used in 24 h)")
+        usable.append("Z.ai")
+    else:
+        w(f"  Z.ai GLM             YES   Working  ({len(z_ok)} requests used in last 24 h)")
+        usable.append("Z.ai")
+
+    # --- Cloudflare (10,000 neurons/day, whole account; a backup) ---
+    c_start = window_start("cloudflare")
+    c_rows = [r for r in rows if r.get("provider") == "cloudflare" and r["_t"] >= c_start]
+    c_ok = [r["_t"] for r in c_rows if r["ok"]]
+    c_quota = [r["_t"] for r in c_rows if not r["ok"] and "daily-limit" in (r.get("err") or "")]
+    if c_quota and (not c_ok or max(c_quota) > max(c_ok)):
+        w(f"  Cloudflare           NO    Used up for today.  Back at {when}")
+    else:
+        w(f"  Cloudflare           YES   Backup only  ({len(c_ok)} requests used today, roughly 20-25 big ones a day)")
+        usable.append("Cloudflare")
+
     # --- Groq (small jobs only) ---
     g = live_groq("openai/gpt-oss-20b") if LIVE else None
     left = f"{g[1]} of {g[0]} left" if g else "limit unknown"
@@ -210,7 +256,7 @@ if first:
     p(f"Counting since {first.strftime('%d %b %H:%M')} (when usage tracking was added).")
 p("")
 
-for prov, title in (("gemini", "GOOGLE GEMINI"), ("openrouter", "OPENROUTER (incl. NVIDIA Nemotron)"), ("groq", "GROQ")):
+for prov, title in (("gemini", "GOOGLE GEMINI"), ("openrouter", "OPENROUTER (incl. NVIDIA Nemotron)"), ("groq", "GROQ"), ("zai", "Z.AI (GLM)"), ("munito", "MUNITO (DeepSeek / GLM-5.3, 2M tokens/day per model)"), ("cloudflare", "CLOUDFLARE WORKERS AI (10,000 neurons/day)")):
     lim_cfg = limits.get(prov, {})
     start = window_start(prov)
     win = [r for r in rows if r.get("provider") == prov and r["_t"] >= start]

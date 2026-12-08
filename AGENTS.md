@@ -1,7 +1,8 @@
 # Setup guide for AI assistants
 
 You are helping someone install **free-claude-code-setup**: Claude Code connected to free AI
-models (Gemini, NVIDIA Nemotron via OpenRouter, Groq) through a local LiteLLM translator, plus
+models (Munito, Google Gemini, Z.ai, NVIDIA Nemotron via OpenRouter, Cloudflare Workers AI, Groq)
+through a local LiteLLM translator that picks the model for each request (version 2), plus
 optional offline models (Ollama), while keeping their Claude Pro login separate. Follow this guide
 step by step. Run the checks, read the output, and fix problems with the troubleshooting table.
 Explain things simply: the user may not be technical.
@@ -21,11 +22,11 @@ Explain things simply: the user may not be technical.
 ## 1. Check the computer
 
 Minimum: Ubuntu 24.04+/Debian 13+ 64-bit, 4 GB RAM, 3 GB free disk, internet, one free key.
-Offline mode: 16 GB RAM (about 8 GB free) and +7 GB disk; the big model needs 24 GB RAM and +13 GB disk.
+Offline mode: 8 GB RAM (about 4 GB free) and +3 GB disk; the big model needs 24 GB RAM and +13 GB disk.
 
 ```bash
 cat /etc/os-release | head -2      # Ubuntu 24.04+ or Debian 13+ (others: install packages by hand)
-free -g | head -2                  # offline mode wants 14+ GB total RAM
+free -g | head -2                  # offline mode wants 8+ GB total RAM
 python3 --version                  # 3.10+
 command -v claude && claude --version
 ```
@@ -45,18 +46,25 @@ The installer:
 3. installs LiteLLM into `~/.local/share/claude-free-proxy/venv` and copies `config.yaml`,
    `usage_logger.py` and `run.sh` there
 4. creates `~/.claude-free/proxy-key` (a random local password) and runs `claude-free-keys`, where
-   the user pastes free keys. Gemini is the most important, because the default model is `gemini-lite`
-5. installs the commands `claude-launcher`, `claude-free-usage` and `claude-free-keys` to
+   the user pastes free keys. Munito (main coding model) and Gemini (images) matter most; the default
+   model is `auto`, which picks a model per request and skips providers that are used up
+5. installs the commands `claude-launcher` (GTK 4 game launcher, with `claude-launcher-classic` as
+   fallback), `claude-free-usage`, `claude-free-statusline` (the HUD) and `claude-free-keys` to
    `~/.local/bin`, adds the menu entry, and adds a small block to `~/.bashrc` that loads
    `~/.config/claude-free/claude-free.sh` (which defines `claude-free`, `claude-free-direct`,
-   `claude-free-models`, `claude-local` and `claude-local-big`)
+   `claude-free-models`, `claude-local` and `claude-local-big`), and adds the neon "Claude Game"
+   GNOME Terminal profile (the default profile is not changed)
 6. starts the user service `claude-free-proxy` (LiteLLM on 127.0.0.1:4000)
 7. optionally installs Ollama, a speed tweak (`/etc/systemd/system/ollama.service.d/override.conf`)
-   and `qwen3.5:9b` for offline mode
+   and `qwen3.5:2b` for offline mode
 
 Where to get the free keys:
+- Munito AI: https://munito.ai (API keys page; ~2M tokens/day per model, no card)
 - Gemini: https://aistudio.google.com/apikey
+- Z.ai: https://z.ai/manage-apikey/apikey-list
 - OpenRouter: https://openrouter.ai/settings/keys (set the credit limit to $0)
+- Cloudflare Workers AI: https://dash.cloudflare.com/profile/api-tokens (token with Workers AI
+  permission, plus the 32-character account ID; `claude-free-keys` asks for both)
 - Groq: https://console.groq.com/keys
 
 ## 3. Verify
@@ -73,11 +81,12 @@ claude-free-usage --no-live                                # usage summary
 ```
 
 Then, in a project folder: `claude-free -p "Reply with exactly: ok"` should print `ok` within
-seconds. Or open **Claude Launcher → Check which free models are working right now**.
+seconds. Or open **Claude Launcher → Scan Models** (key 7): green lamps are online.
 
 ## 4. Daily use
 
-- `claude-free` for everyday work; `/model <name>` switches models; `claude-free-models` lists them
+- `claude-free` for everyday work; it picks the model itself. To force one: `CLAUDE_FREE_MODEL=<name> claude-free`
+  (`claude-free-models` lists them). The HUD at the bottom shows which models wrote each reply
 - `claude` for the Pro plan (important work); start a **new session** when switching providers
 - `claude-local` offline; the first reply takes 1–2 min on a CPU
 - `claude-free-usage` shows how much free quota is left; limits are set in `~/.claude-free/limits.json`
@@ -87,7 +96,7 @@ seconds. Or open **Claude Launcher → Check which free models are working right
 | What | Where |
 |---|---|
 | Commands | `~/.config/claude-free/claude-free.sh` (loaded from `~/.bashrc`) |
-| Keys (private) | `~/.claude-free/{gemini,openrouter,groq,proxy}-key` |
+| Keys (private) | `~/.claude-free/{munito,gemini,zai,openrouter,cloudflare,groq,proxy}-key`, `cloudflare-account` |
 | Free / offline Claude Code settings and history | `~/.claude-free/`, `~/.claude-local/` |
 | Translator | `~/.local/share/claude-free-proxy/` (`config.yaml`, `run.sh`, `usage_logger.py`, `venv/`) |
 | Translator service | `~/.config/systemd/user/claude-free-proxy.service` |
