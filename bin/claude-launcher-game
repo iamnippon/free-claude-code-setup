@@ -781,6 +781,9 @@ class App(Gtk.Application):
         paint = Gtk.WidgetPaintable.new(win)
         w, h = win.get_width(), win.get_height()
         snap = Gtk.Snapshot()
+        scale = float(os.environ.get("SNAPSCALE", "1"))   # e.g. 2 = sharper pictures for docs
+        if scale != 1:
+            snap.scale(scale, scale)
         paint.snapshot(snap, w, h)
         node = snap.to_node()
         tex = win.get_native().get_renderer().render_texture(node, None)

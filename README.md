@@ -6,6 +6,8 @@ Use **Claude Code** (the AI coding assistant) with **free AI models**, or comple
 
 ![Demo: pick a mode, check energy, scan models, and watch the HUD switch AIs](docs/demo.gif)
 
+<sub>▶ [Watch the full-quality video](docs/demo.mp4)</sub>
+
 **What's new in version 2**
 - 🧠 **One AI that picks the model for you.** Six free providers: Munito, Google Gemini, Z.ai, NVIDIA (via OpenRouter), Cloudflare and Groq. When one runs out, the next takes over by itself.
 - ⚡ **Up to ~300 million free tokens a month** (about 10 million a day) when you add all the keys.
