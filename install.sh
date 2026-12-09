@@ -5,6 +5,8 @@
 #
 #   ./install.sh            # safe to run again (updates files, keeps your keys)
 #
+# Works on Linux (Ubuntu/Debian), Windows through WSL, and macOS (13+, Homebrew).
+#
 # Nothing secret is stored in this repo: each user pastes their own free keys,
 # which are saved only in ~/.claude-free/*-key (readable by that user only).
 set -euo pipefail
@@ -14,6 +16,9 @@ KEY_DIR="$HOME/.claude-free"
 LOCAL_DIR="$HOME/.claude-local"
 BIN="$HOME/.local/bin"
 TEST="${CLAUDE_FREE_TEST:-0}"   # 1 = copy files only (no apt, sudo, services or downloads)
+OFFLINE="${CLAUDE_FREE_OFFLINE:-}"   # y / n = answer the offline-mode question in advance
+IS_MAC=0; [[ "$(uname)" == Darwin ]] && IS_MAC=1
+PY=python3
 say()  { printf '\n\033[1;36m==> %s\033[0m\n' "$*"; }
 warn() { printf '\033[1;33m!! %s\033[0m\n' "$*"; }
 have_tty() { ( : < /dev/tty ) 2>/dev/null; }
@@ -41,7 +46,21 @@ if [[ "$IS_WSL" == 1 && "$TEST" != 1 && "$(ps -p 1 -o comm= 2>/dev/null)" != sys
 fi
 
 # ---------------------------------------------------------------- 1. system packages
-if [[ "$TEST" != 1 ]]; then
+brew_env() { for b in /opt/homebrew/bin/brew /usr/local/bin/brew; do [[ -x "$b" ]] && { eval "$("$b" shellenv)"; return 0; }; done; return 1; }
+if [[ "$IS_MAC" == 1 && "$TEST" != 1 ]]; then
+  say "Checking Homebrew and packages (macOS)"
+  command -v brew >/dev/null || brew_env || true
+  if ! command -v brew >/dev/null; then
+    echo "Installing Homebrew, the standard Mac package manager."
+    echo "It asks for your Mac password and to press RETURN."
+    /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)" < /dev/tty
+    brew_env
+  fi
+  echo "Installing Python and the launcher's window toolkit (a few minutes the first time) ..."
+  brew install -q python pygobject3 gtk4 librsvg
+  PY="$(brew --prefix)/bin/python3"
+fi
+if [[ "$IS_MAC" != 1 && "$TEST" != 1 ]]; then
   say "Checking system packages"
   PKGS=(curl git python3-venv python3-pip zenity python3-gi gir1.2-gtk-4.0)
   command -v gnome-shell >/dev/null && PKGS+=(gnome-terminal)
@@ -62,7 +81,8 @@ if [[ "$TEST" != 1 ]]; then
   else
     echo "All present."
   fi
-
+fi
+if [[ "$TEST" != 1 ]]; then
   # ---------------------------------------------------------------- 2. Claude Code
   say "Claude Code"
   export PATH="$BIN:$PATH"
@@ -86,7 +106,7 @@ done
 chmod 700 "$PROXY_DIR/run.sh"; chmod 600 "$PROXY_DIR/config.yaml"
 if [[ "$TEST" != 1 ]]; then
   [[ -x "$PROXY_DIR/venv/bin/litellm" ]] || {
-    python3 -m venv "$PROXY_DIR/venv"
+    "$PY" -m venv "$PROXY_DIR/venv"
     "$PROXY_DIR/venv/bin/pip" install -q --upgrade pip
     echo "Downloading LiteLLM (a few minutes) ..."
   }
@@ -102,7 +122,7 @@ fi
 [[ -f "$KEY_DIR/limits.json" ]] || cp "$REPO_DIR/config/limits.json" "$KEY_DIR/limits.json"
 # Claude Code settings for free/offline: game colours, game "thinking" words, energy HUD.
 # Existing settings are kept; only missing keys are added (statusLine only if you have none).
-python3 - "$REPO_DIR" "$KEY_DIR" "$LOCAL_DIR" "$BIN" <<'PY'
+"$PY" - "$REPO_DIR" "$KEY_DIR" "$LOCAL_DIR" "$BIN" <<'PY'
 import json, os, sys
 repo, free_dir, local_dir, bin_dir = sys.argv[1:]
 for src, dst, hud in (("claude-free-settings.json", free_dir, True), ("claude-local-settings.json", local_dir, False)):
@@ -134,14 +154,45 @@ fi
 say "Adding commands and the Claude Launcher app"
 mkdir -p "$BIN" "$HOME/.config/claude-free" "$HOME/.local/share/applications" "$HOME/.local/share/icons"
 install -m 755 "$REPO_DIR"/bin/claude-launcher "$REPO_DIR"/bin/claude-launcher-game "$REPO_DIR"/bin/claude-launcher-classic \
-  "$REPO_DIR"/bin/claude-free-usage "$REPO_DIR"/bin/claude-free-statusline "$REPO_DIR"/bin/claude-free-keys "$BIN/"
+  "$REPO_DIR"/bin/claude-free-usage "$REPO_DIR"/bin/claude-free-statusline "$REPO_DIR"/bin/claude-free-keys \
+  "$REPO_DIR"/bin/claude-free-service "$BIN/"
 mkdir -p "$HOME/.config/claude-launcher"
 cp "$REPO_DIR/shell/claude-free.sh" "$HOME/.config/claude-free/claude-free.sh"
-mkdir -p "$HOME/.local/share/icons/hicolor/scalable/apps"
-cp "$REPO_DIR/assets/claude-launcher.svg" "$HOME/.local/share/icons/claude-launcher.svg"
-cp "$REPO_DIR/assets/claude-launcher.svg" "$HOME/.local/share/icons/hicolor/scalable/apps/claude-launcher.svg"
-command -v gtk-update-icon-cache >/dev/null && gtk-update-icon-cache -f -t "$HOME/.local/share/icons/hicolor" >/dev/null 2>&1 || true
-cat > "$HOME/.local/share/applications/claude-launcher.desktop" <<EOF
+if [[ "$IS_MAC" == 1 ]]; then
+  # A small "Claude Launcher" app in ~/Applications (find it with Spotlight: Cmd+Space)
+  APP="$HOME/Applications/Claude Launcher.app"
+  mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
+  printf '#!/bin/bash\nexec "$HOME/.local/bin/claude-launcher"\n' > "$APP/Contents/MacOS/claude-launcher"
+  chmod 755 "$APP/Contents/MacOS/claude-launcher"
+  cat > "$APP/Contents/Info.plist" <<'EOF'
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>CFBundleName</key><string>Claude Launcher</string>
+  <key>CFBundleDisplayName</key><string>Claude Launcher</string>
+  <key>CFBundleIdentifier</key><string>local.claude.launcher.app</string>
+  <key>CFBundleExecutable</key><string>claude-launcher</string>
+  <key>CFBundleIconFile</key><string>claude-launcher</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleVersion</key><string>2.2</string>
+  <key>LSMinimumSystemVersion</key><string>13.0</string>
+</dict></plist>
+EOF
+  if command -v rsvg-convert >/dev/null && command -v iconutil >/dev/null; then
+    SET="$(mktemp -d)/claude-launcher.iconset"; mkdir -p "$SET"
+    for n in 16 32 128 256 512; do
+      rsvg-convert -w $n -h $n "$REPO_DIR/assets/claude-launcher.svg" -o "$SET/icon_${n}x${n}.png"
+      rsvg-convert -w $((n*2)) -h $((n*2)) "$REPO_DIR/assets/claude-launcher.svg" -o "$SET/icon_${n}x${n}@2x.png"
+    done
+    iconutil -c icns "$SET" -o "$APP/Contents/Resources/claude-launcher.icns" || true
+  fi
+  touch "$APP"
+else
+  mkdir -p "$HOME/.local/share/icons/hicolor/scalable/apps"
+  cp "$REPO_DIR/assets/claude-launcher.svg" "$HOME/.local/share/icons/claude-launcher.svg"
+  cp "$REPO_DIR/assets/claude-launcher.svg" "$HOME/.local/share/icons/hicolor/scalable/apps/claude-launcher.svg"
+  command -v gtk-update-icon-cache >/dev/null && gtk-update-icon-cache -f -t "$HOME/.local/share/icons/hicolor" >/dev/null 2>&1 || true
+  cat > "$HOME/.local/share/applications/claude-launcher.desktop" <<EOF
 [Desktop Entry]
 Type=Application
 Name=Claude Launcher
@@ -155,19 +206,24 @@ Categories=Development;
 Keywords=claude;ai;code;gemini;ollama;
 StartupNotify=true
 EOF
-touch "$HOME/.bashrc"
-if grep -q "claude-free()" "$HOME/.bashrc"; then
-  echo "~/.bashrc already defines claude-free; left as is."
-elif ! grep -q ">>> free-claude-code-setup >>>" "$HOME/.bashrc"; then
-  cat >> "$HOME/.bashrc" <<'EOF'
+fi
+RCS=("$HOME/.bashrc"); [[ "$IS_MAC" == 1 ]] && RCS+=("$HOME/.zshrc")   # macOS Terminal uses zsh
+for RC in "${RCS[@]}"; do
+  touch "$RC"
+  if grep -q "claude-free()" "$RC"; then
+    echo "$RC already defines claude-free; left as is."
+  elif ! grep -q ">>> free-claude-code-setup >>>" "$RC"; then
+    cat >> "$RC" <<'EOF'
 
 # >>> free-claude-code-setup >>>  (claude-free, claude-local; keeps your Pro login separate)
+for _b in /opt/homebrew/bin/brew /usr/local/bin/brew; do [ "$(uname)" = Darwin ] && [ -x "$_b" ] && eval "$("$_b" shellenv)" && break; done; unset _b
 [ -f "$HOME/.config/claude-free/claude-free.sh" ] && . "$HOME/.config/claude-free/claude-free.sh"
 case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) export PATH="$HOME/.local/bin:$PATH" ;; esac
 # <<< free-claude-code-setup <<<
 EOF
-  echo "Added to ~/.bashrc"
-fi
+    echo "Added to $RC"
+  fi
+done
 
 # ---------------------------------------------------------------- 5b. neon "Claude Game" terminal profile
 # A NEW GNOME Terminal profile used by the launcher. Your default profile is not changed.
@@ -211,6 +267,23 @@ fi
 # ---------------------------------------------------------------- 6. background translator service
 if [[ "$TEST" != 1 ]]; then
   say "Starting the translator service"
+  if [[ "$IS_MAC" == 1 ]]; then
+    mkdir -p "$HOME/Library/LaunchAgents" "$HOME/Library/Logs"
+    cat > "$HOME/Library/LaunchAgents/local.claude-free-proxy.plist" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>Label</key><string>local.claude-free-proxy</string>
+  <key>ProgramArguments</key><array><string>$PROXY_DIR/run.sh</string></array>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>
+  <key>ThrottleInterval</key><integer>5</integer>
+  <key>StandardErrorPath</key><string>$HOME/Library/Logs/claude-free-proxy.log</string>
+</dict></plist>
+EOF
+    launchctl bootout "gui/$(id -u)/local.claude-free-proxy" 2>/dev/null || true
+    launchctl bootstrap "gui/$(id -u)" "$HOME/Library/LaunchAgents/local.claude-free-proxy.plist"
+  else
   mkdir -p "$HOME/.config/systemd/user"
   cat > "$HOME/.config/systemd/user/claude-free-proxy.service" <<'EOF'
 [Unit]
@@ -228,16 +301,46 @@ EOF
   systemctl --user daemon-reload
   systemctl --user enable claude-free-proxy >/dev/null 2>&1
   systemctl --user restart claude-free-proxy
+  fi
   for _ in $(seq 1 40); do curl -s -m 2 -o /dev/null http://127.0.0.1:4000/health/liveliness && break; sleep 2; done
   if curl -s -m 2 -o /dev/null http://127.0.0.1:4000/health/liveliness; then echo "Translator is running."
-  else warn "Translator did not start yet. Check: journalctl --user -u claude-free-proxy -n 30"; fi
+  else warn "Translator did not start yet. Check: claude-free-service logs"; fi
 
   # ---------------------------------------------------------------- 7. optional offline mode
   say "Optional: OFFLINE mode (Ollama, runs on your computer)"
-  RAM_GB=$(awk '/MemTotal/{printf "%d", $2/1024/1024}' /proc/meminfo)
+  if [[ "$IS_MAC" == 1 ]]; then RAM_GB=$(( $(sysctl -n hw.memsize) / 1024 / 1024 / 1024 ))
+  else RAM_GB=$(awk '/MemTotal/{printf "%d", $2/1024/1024}' /proc/meminfo); fi
   echo "Your computer has ${RAM_GB} GB RAM. Offline mode needs about 4 GB free RAM and 3 GB disk."
   DEF=n; (( RAM_GB >= 8 )) && DEF=y
-  if ask_yes "Install offline mode (claude-local)?" "$DEF"; then
+  case "$OFFLINE" in [Yy]*) WANT=y ;; [Nn]*) WANT=n ;; *) ask_yes "Install offline mode (claude-local)?" "$DEF" && WANT=y || WANT=n ;; esac
+  if [[ "$WANT" == y && "$IS_MAC" == 1 ]]; then
+    # macOS: Ollama from Homebrew, run at login with the same speed settings as on Linux
+    command -v ollama >/dev/null || brew install -q ollama
+    if ! curl -s -m 2 -o /dev/null http://127.0.0.1:11434; then   # not already running (e.g. the Ollama app)
+      cat > "$HOME/Library/LaunchAgents/local.ollama.plist" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>Label</key><string>local.ollama</string>
+  <key>ProgramArguments</key><array><string>$(command -v ollama)</string><string>serve</string></array>
+  <key>EnvironmentVariables</key><dict>
+    <key>OLLAMA_FLASH_ATTENTION</key><string>1</string>
+    <key>OLLAMA_KV_CACHE_TYPE</key><string>q8_0</string>
+    <key>OLLAMA_NUM_PARALLEL</key><string>1</string>
+    <key>OLLAMA_CONTEXT_LENGTH</key><string>32768</string>
+    <key>OLLAMA_KEEP_ALIVE</key><string>30m</string>
+  </dict>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+</dict></plist>
+EOF
+      launchctl bootout "gui/$(id -u)/local.ollama" 2>/dev/null || true
+      launchctl bootstrap "gui/$(id -u)" "$HOME/Library/LaunchAgents/local.ollama.plist"
+      for _ in $(seq 1 15); do ollama list >/dev/null 2>&1 && break; sleep 1; done
+    fi
+    ollama list | awk '{print $1}' | grep -qx "qwen3.5:2b" || ollama pull qwen3.5:2b
+    echo "Offline mode ready: claude-local.  Bigger (needs ~16 GB RAM): ollama pull gpt-oss:20b  then claude-local-big"
+  elif [[ "$WANT" == y ]]; then
     command -v ollama >/dev/null || curl -fsSL https://ollama.com/install.sh | sh
     if [[ -d /etc/systemd/system ]] && command -v ollama >/dev/null; then
       sudo mkdir -p /etc/systemd/system/ollama.service.d
@@ -254,7 +357,12 @@ fi
 
 say "Done!"
 echo "Open a NEW terminal, go to a project folder and run:   claude-free"
-echo "Or open the app menu and start  Claude Launcher  (game-style: arrows + Enter, 1-8, F = project)."
+if [[ "$IS_MAC" == 1 ]]; then
+  echo "Or press Cmd+Space, type  Claude Launcher  and press Enter (game-style: arrows + Enter, 1-8, F = project)."
+  echo "The first time it opens a Terminal window, macOS asks to allow it: click OK."
+else
+  echo "Or open the app menu and start  Claude Launcher  (game-style: arrows + Enter, 1-8, F = project)."
+fi
 echo "Your normal  claude  (Pro) login is unchanged."
 if [[ "$IS_WSL" == 1 ]]; then
   echo

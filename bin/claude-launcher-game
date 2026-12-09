@@ -47,10 +47,10 @@ CSS = """
 window.game headerbar { background: #0b0a1a; color: #cfc9ff; box-shadow: none; border: none; }
 window.game headerbar button { color: #cfc9ff; }
 window.game { background: linear-gradient(160deg, #0b0a1a 0%, #161036 55%, #0d1b2e 100%); color: #e8e6ff; }
-.game-title { font-family: "Ubuntu Mono", monospace; font-weight: 900; font-size: 34px; letter-spacing: 6px;
+.game-title { font-family: "Ubuntu Mono", Menlo, monospace; font-weight: 900; font-size: 34px; letter-spacing: 6px;
          color: #ffd166; text-shadow: 0 0 12px rgba(255,170,60,0.8), 0 0 2px #fff; }
-.subtitle { font-family: "Ubuntu Mono", monospace; font-size: 13px; letter-spacing: 3px; color: #9a94d6; }
-.hud { font-family: "Ubuntu Mono", monospace; font-size: 14px; color: #cfc9ff;
+.subtitle { font-family: "Ubuntu Mono", Menlo, monospace; font-size: 13px; letter-spacing: 3px; color: #9a94d6; }
+.hud { font-family: "Ubuntu Mono", Menlo, monospace; font-size: 14px; color: #cfc9ff;
        background: rgba(255,255,255,0.05); border: 1px solid rgba(160,150,255,0.25); border-radius: 10px; padding: 6px 12px; }
 .hud-key { color: #0b0a1a; background: #ffd166; border-radius: 4px; padding: 0 6px; font-weight: 900; }
 .online { color: #39ff88; } .offline-dot { color: #ff5c7a; }
@@ -65,37 +65,37 @@ button.tile.cyan:focus   { border-color: #3ad7ff; box-shadow: 0 0 22px rgba(58,2
 button.tile.purple:focus { border-color: #b48cff; box-shadow: 0 0 22px rgba(180,140,255,0.55), inset 0 0 18px rgba(180,140,255,0.15); }
 button.tile.grey:focus   { border-color: #a0a0b8; box-shadow: 0 0 18px rgba(160,160,184,0.45); }
 .tile-icon { font-size: 38px; }
-.tile-title { font-family: "Ubuntu Mono", monospace; font-weight: 900; font-size: 18px; letter-spacing: 2px; color: #ffffff; }
+.tile-title { font-family: "Ubuntu Mono", Menlo, monospace; font-weight: 900; font-size: 18px; letter-spacing: 2px; color: #ffffff; }
 .tile-sub { font-size: 12px; color: #b9b4e8; }
-.tile-key { font-family: "Ubuntu Mono", monospace; font-size: 11px; color: #8a84c8; }
-.badge { font-family: "Ubuntu Mono", monospace; font-size: 10px; font-weight: 900; letter-spacing: 2px;
+.tile-key { font-family: "Ubuntu Mono", Menlo, monospace; font-size: 11px; color: #8a84c8; }
+.badge { font-family: "Ubuntu Mono", Menlo, monospace; font-size: 10px; font-weight: 900; letter-spacing: 2px;
          border-radius: 6px; padding: 1px 8px; color: #0b0a1a; }
 .badge.green { background: #39ff88; } .badge.orange { background: #ff9f1c; } .badge.cyan { background: #3ad7ff; }
 .badge.purple { background: #b48cff; } .badge.grey { background: #a0a0b8; }
 
 .panel { background: rgba(10,8,30,0.75); border: 1px solid rgba(160,150,255,0.25); border-radius: 14px; padding: 12px 16px; }
-.panel-title { font-family: "Ubuntu Mono", monospace; font-weight: 900; letter-spacing: 4px; color: #ffd166; font-size: 14px; }
-.bar-name { font-family: "Ubuntu Mono", monospace; font-size: 13px; color: #e8e6ff; }
-.bar-text { font-family: "Ubuntu Mono", monospace; font-size: 12px; color: #9a94d6; }
+.panel-title { font-family: "Ubuntu Mono", Menlo, monospace; font-weight: 900; letter-spacing: 4px; color: #ffd166; font-size: 14px; }
+.bar-name { font-family: "Ubuntu Mono", Menlo, monospace; font-size: 13px; color: #e8e6ff; }
+.bar-text { font-family: "Ubuntu Mono", Menlo, monospace; font-size: 12px; color: #9a94d6; }
 progressbar trough { min-height: 12px; border-radius: 6px; background: rgba(255,255,255,0.08); border: none; }
 progressbar progress { min-height: 12px; min-width: 12px; border-radius: 6px; border: none; }
 progressbar.full progress { background: linear-gradient(90deg, #1fd16f, #39ff88); box-shadow: 0 0 8px rgba(57,255,136,0.6); }
 progressbar.mid progress  { background: linear-gradient(90deg, #e8a20c, #ffd166); box-shadow: 0 0 8px rgba(255,209,102,0.6); }
 progressbar.low progress  { background: linear-gradient(90deg, #d1304e, #ff5c7a); box-shadow: 0 0 8px rgba(255,92,122,0.6); }
 
-.press { font-family: "Ubuntu Mono", monospace; font-size: 14px; letter-spacing: 4px; color: #ffd166;
+.press { font-family: "Ubuntu Mono", Menlo, monospace; font-size: 14px; letter-spacing: 4px; color: #ffd166;
          animation: blink 1.2s ease-in-out infinite; }
 @keyframes blink { 0% { opacity: 1; } 50% { opacity: 0.25; } 100% { opacity: 1; } }
 
-.screen-text { font-family: "Ubuntu Mono", monospace; font-size: 14px; color: #e8e6ff; background: transparent; }
+.screen-text { font-family: "Ubuntu Mono", Menlo, monospace; font-size: 14px; color: #e8e6ff; background: transparent; }
 textview.screen-text text { background: transparent; color: #e8e6ff; }
-button.game-btn { font-family: "Ubuntu Mono", monospace; font-weight: 900; letter-spacing: 3px; font-size: 15px;
+button.game-btn { font-family: "Ubuntu Mono", Menlo, monospace; font-weight: 900; letter-spacing: 3px; font-size: 15px;
                   border-radius: 10px; padding: 8px 22px; background: rgba(40,32,90,0.9); color: #fff;
                   border: 2px solid rgba(160,150,255,0.4); }
 button.game-btn:focus { border-color: #ffd166; box-shadow: 0 0 14px rgba(255,209,102,0.6); }
 button.game-btn.go { background: #1c7a49; border-color: #39ff88; }
 .warn { color: #ff5c7a; font-weight: 900; }
-.banner { font-family: "Ubuntu Mono", monospace; font-weight: 900; font-size: 22px; letter-spacing: 4px;
+.banner { font-family: "Ubuntu Mono", Menlo, monospace; font-weight: 900; font-size: 22px; letter-spacing: 4px;
           border-radius: 14px; padding: 12px 18px; }
 .banner.good { color: #0b0a1a; background: linear-gradient(90deg, #1fd16f, #39ff88); box-shadow: 0 0 22px rgba(57,255,136,0.5); }
 .banner.bad  { color: #ffffff; background: linear-gradient(90deg, #a01d3a, #ff5c7a); box-shadow: 0 0 22px rgba(255,92,122,0.5); }
@@ -106,11 +106,11 @@ button.game-btn.go { background: #1c7a49; border-color: #39ff88; }
 .card.busy  { border-color: rgba(255,209,102,0.6); }
 .card.out   { border-color: rgba(255,92,122,0.6); }
 .card-icon { font-size: 30px; }
-.card-name { font-family: "Ubuntu Mono", monospace; font-weight: 900; font-size: 16px; letter-spacing: 2px; color: #fff; }
+.card-name { font-family: "Ubuntu Mono", Menlo, monospace; font-weight: 900; font-size: 16px; letter-spacing: 2px; color: #fff; }
 .card-role { font-size: 12px; color: #b9b4e8; }
-.card-left { font-family: "Ubuntu Mono", monospace; font-size: 13px; color: #e8e6ff; }
-.card-refill { font-family: "Ubuntu Mono", monospace; font-size: 12px; color: #9a94d6; }
-.state { font-family: "Ubuntu Mono", monospace; font-size: 11px; font-weight: 900; letter-spacing: 2px;
+.card-left { font-family: "Ubuntu Mono", Menlo, monospace; font-size: 13px; color: #e8e6ff; }
+.card-refill { font-family: "Ubuntu Mono", Menlo, monospace; font-size: 12px; color: #9a94d6; }
+.state { font-family: "Ubuntu Mono", Menlo, monospace; font-size: 11px; font-weight: 900; letter-spacing: 2px;
          border-radius: 6px; padding: 2px 8px; }
 .state.ready { background: #39ff88; color: #0b0a1a; } .state.busy { background: #ffd166; color: #0b0a1a; }
 .state.out { background: #ff5c7a; color: #fff; } .state.wait { background: #3a3470; color: #cfc9ff; }
@@ -193,6 +193,15 @@ def proxy_up():
 
 
 def free_ram_gb():
+    if sys.platform == "darwin":   # macOS: free + inactive + purgeable pages from vm_stat
+        try:
+            out = subprocess.run(["vm_stat"], capture_output=True, text=True, timeout=5).stdout
+            page = int(re.search(r"page size of (\d+)", out).group(1))
+            pages = sum(int(re.search(rf"{k}:\s+(\d+)", out).group(1))
+                        for k in ("Pages free", "Pages inactive", "Pages purgeable") if re.search(rf"{k}:\s+(\d+)", out))
+            return pages * page // 1024 ** 3
+        except Exception:
+            return 0
     try:
         for line in open("/proc/meminfo"):
             if line.startswith("MemAvailable:"):
@@ -225,7 +234,20 @@ def parse_energy(text):
 def open_terminal(folder, title, cmd):
     # bash -i loads ~/.bashrc so claude-free / claude-local exist; window stays open afterwards.
     full = f"{cmd}; echo; echo '[{title} finished - you can type commands here or close this window]'; exec bash"
-    if shutil.which("gnome-terminal"):
+    if sys.platform == "darwin":   # macOS: Terminal.app, dark neon colours on this window only
+        script = f"cd {shlex.quote(folder)}; {full}"
+        esc = script.replace("\\", "\\\\").replace('"', '\\"')
+        osa = f'''tell application "Terminal"
+    activate
+    set t to do script "bash -ic " & quoted form of "{esc}"
+    set custom title of t to "{title}"
+    set background color of t to {{2827, 2570, 6682}}
+    set normal text color of t to {{59624, 59110, 65535}}
+    set bold text color of t to {{65535, 65535, 65535}}
+    set cursor color of t to {{65535, 53713, 26214}}
+end tell'''
+        args = ["osascript", "-e", osa]
+    elif shutil.which("gnome-terminal"):
         args = ["gnome-terminal", "--profile=Claude Game", f"--title=🎮 {title}", f"--working-directory={folder}",
                 "--", "bash", "-ic", full]
     elif shutil.which("wt.exe"):   # Windows (WSL) without gnome-terminal: use Windows Terminal
@@ -645,7 +667,7 @@ class Launcher(Gtk.ApplicationWindow):
         def work():
             if not proxy_up():
                 GLib.idle_add(self.set_banner, "WAKING THE FREE SERVER…", "wait")
-                subprocess.run(["systemctl", "--user", "start", "claude-free-proxy"])
+                subprocess.run([os.path.join(HOME, ".local/bin/claude-free-service"), "start"])
                 for _ in range(30):
                     if proxy_up():
                         break

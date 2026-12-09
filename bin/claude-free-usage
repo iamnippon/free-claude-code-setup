@@ -106,12 +106,17 @@ def live_groq(model):
 
 
 def journal_since(start):
-    """Provider limit messages from the translator's own log (systemd journal)."""
+    """Provider limit messages from the translator's own log (systemd journal, or the log file on macOS)."""
     import re, subprocess
     try:
-        txt = subprocess.run(["journalctl", "--user", "-u", "claude-free-proxy", "--no-pager", "-o", "cat",
-                              "--since", start.astimezone().strftime("%Y-%m-%d %H:%M:%S")],
-                             capture_output=True, text=True, timeout=20).stdout
+        if sys.platform == "darwin":   # run.sh writes "YYYY-MM-DD HH:MM:SS message" lines
+            since = start.astimezone().strftime("%Y-%m-%d %H:%M:%S")
+            log = os.path.expanduser("~/Library/Logs/claude-free-proxy.log")
+            txt = "\n".join(l for l in open(log, errors="replace") if l[:19] >= since)
+        else:
+            txt = subprocess.run(["journalctl", "--user", "-u", "claude-free-proxy", "--no-pager", "-o", "cat",
+                                  "--since", start.astimezone().strftime("%Y-%m-%d %H:%M:%S")],
+                                 capture_output=True, text=True, timeout=20).stdout
     except Exception:
         return {"or_daily": 0, "gemini_zero": set(), "gemini_exhausted": 0}
     return {

@@ -11,4 +11,8 @@ export CF_AI_BASE="https://api.cloudflare.com/client/v4/accounts/$(cat $K/cloudf
 export MUNITO_API_KEY="$(cat $K/munito-key 2>/dev/null)"
 export LITELLM_LOCAL_MODEL_COST_MAP=True   # start without internet
 export LITELLM_TELEMETRY=False LITELLM_LOG=ERROR NO_DOCS=True
+if [[ "$(uname)" == Darwin ]]; then   # macOS (launchd): timestamped log file, read by claude-free-usage
+  exec > >(while IFS= read -r l; do printf '%s %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$l"; done \
+           >> "$HOME/Library/Logs/claude-free-proxy.log") 2>&1
+fi
 exec "$HOME/.local/share/claude-free-proxy/venv/bin/litellm" --config "$HOME/.local/share/claude-free-proxy/config.yaml" --host 127.0.0.1 --port 4000

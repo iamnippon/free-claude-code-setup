@@ -3,12 +3,21 @@
 # Keeps: your keys and free/offline chat history (~/.claude-free, ~/.claude-local),
 # Claude Code itself, your Pro login (~/.claude), Ollama and its models.
 set -uo pipefail
-systemctl --user disable --now claude-free-proxy 2>/dev/null
-rm -f ~/.config/systemd/user/claude-free-proxy.service
-systemctl --user daemon-reload
+"$HOME/.local/bin/claude-free-service" stop 2>/dev/null
+if [[ "$(uname)" == Darwin ]]; then
+  rm -f ~/Library/LaunchAgents/local.claude-free-proxy.plist
+  rm -rf ~/Applications/"Claude Launcher.app"
+  # the Ollama login item added by the installer (Ollama and its models stay)
+  launchctl bootout "gui/$(id -u)/local.ollama" 2>/dev/null; rm -f ~/Library/LaunchAgents/local.ollama.plist
+else
+  systemctl --user disable --now claude-free-proxy 2>/dev/null
+  rm -f ~/.config/systemd/user/claude-free-proxy.service
+  systemctl --user daemon-reload
+fi
 rm -rf ~/.local/share/claude-free-proxy ~/.config/claude-free
 rm -f ~/.local/bin/claude-launcher ~/.local/bin/claude-launcher-game ~/.local/bin/claude-launcher-classic \
       ~/.local/bin/claude-free-usage ~/.local/bin/claude-free-statusline ~/.local/bin/claude-free-keys \
+      ~/.local/bin/claude-free-service \
       ~/.local/share/applications/claude-launcher.desktop ~/.local/share/icons/claude-launcher.svg \
       ~/.local/share/icons/hicolor/scalable/apps/claude-launcher.svg
 # remove the neon "Claude Game" terminal profile (your default profile is untouched)
@@ -18,5 +27,11 @@ if command -v gsettings >/dev/null && gsettings list-schemas 2>/dev/null | grep 
   gsettings set org.gnome.Terminal.ProfilesList list "$(sed "s/, '$UUID'//; s/'$UUID', //" <<<"$L")"
   dconf reset -f "/org/gnome/terminal/legacy/profiles:/:$UUID/" 2>/dev/null
 fi
-sed -i '/# >>> free-claude-code-setup >>>/,/# <<< free-claude-code-setup <<</d' ~/.bashrc
+# remove the block from shell start-up files (works with both GNU and macOS sed)
+for RC in ~/.bashrc ~/.zshrc; do
+  [[ -f "$RC" ]] || continue
+  T="$(mktemp)"
+  sed '/# >>> free-claude-code-setup >>>/,/# <<< free-claude-code-setup <<</d' "$RC" > "$T" && cat "$T" > "$RC"
+  rm -f "$T"
+done
 echo "Removed. To also delete your free keys and history:  rm -rf ~/.claude-free ~/.claude-local"

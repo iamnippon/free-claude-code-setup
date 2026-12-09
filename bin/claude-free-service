@@ -1,0 +1,33 @@
+#!/bin/bash
+# Start, stop or check the claude-free translator (LiteLLM on 127.0.0.1:4000).
+# Linux uses a systemd user service; macOS uses a launchd agent. Same commands on both.
+#   claude-free-service start | restart | stop | status | logs
+LABEL=local.claude-free-proxy
+PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
+MAC_LOG="$HOME/Library/Logs/claude-free-proxy.log"
+up() { curl -s -m 2 -o /dev/null http://127.0.0.1:4000/health/liveliness; }
+
+if [[ "$(uname)" == Darwin ]]; then
+  D="gui/$(id -u)"
+  case "${1:-status}" in
+    start)   launchctl print "$D/$LABEL" >/dev/null 2>&1 || launchctl bootstrap "$D" "$PLIST" 2>/dev/null
+             launchctl kickstart "$D/$LABEL" 2>/dev/null ;;
+    restart) launchctl print "$D/$LABEL" >/dev/null 2>&1 || launchctl bootstrap "$D" "$PLIST" 2>/dev/null
+             launchctl kickstart -k "$D/$LABEL" ;;
+    stop)    launchctl bootout "$D/$LABEL" 2>/dev/null ;;
+    enabled) [[ -f "$PLIST" ]] ;;
+    logs)    tail -n "${2:-50}" "$MAC_LOG" 2>/dev/null ;;
+    status)  up && echo running || echo stopped ;;
+    *) echo "usage: $0 start|restart|stop|status|logs"; exit 2 ;;
+  esac
+else
+  case "${1:-status}" in
+    start)   systemctl --user start claude-free-proxy ;;
+    restart) systemctl --user restart claude-free-proxy ;;
+    stop)    systemctl --user stop claude-free-proxy ;;
+    enabled) systemctl --user is-enabled claude-free-proxy >/dev/null 2>&1 ;;
+    logs)    journalctl --user -u claude-free-proxy -n "${2:-50}" --no-pager ;;
+    status)  up && echo running || echo stopped ;;
+    *) echo "usage: $0 start|restart|stop|status|logs"; exit 2 ;;
+  esac
+fi

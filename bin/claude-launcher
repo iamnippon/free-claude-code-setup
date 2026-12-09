@@ -1,6 +1,13 @@
 #!/bin/bash
 # Claude Launcher: opens the game-style launcher (claude-launcher-game, GTK 4).
-# If that can't start (e.g. a GTK problem), falls back to the classic zenity menu.
-export PATH="$HOME/.local/bin:$HOME/.npm-global/bin:$PATH"
+# If that can't start (e.g. a GTK problem), falls back to the classic menu (Linux)
+# or a short message (macOS).
+export PATH="$HOME/.local/bin:$HOME/.npm-global/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
+mkdir -p "$HOME/.config/claude-launcher"
+if [[ "$(uname)" == Darwin ]]; then
+  "$HOME/.local/bin/claude-launcher-game" "$@" 2>>"$HOME/.config/claude-launcher/game-errors.log" || \
+    osascript -e 'display dialog "Claude Launcher could not open its window.\n\nOpen Terminal, go to your project folder and type:  claude-free\n\nTo repair: run the install line again." buttons {"OK"} default button 1 with title "Claude Launcher"' >/dev/null
+  exit 0
+fi
 "$HOME/.local/bin/claude-launcher-game" "$@" 2>>"$HOME/.config/claude-launcher/game-errors.log" \
   || exec "$HOME/.local/bin/claude-launcher-classic" "$@"

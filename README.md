@@ -2,7 +2,7 @@
 
 Use **Claude Code** (the AI coding assistant) with **free AI models**, or completely **offline**, from a friendly **game-style launcher**. Your **Claude Pro** login stays separate, so you can save Pro for important work.
 
-🐧 Made for **Linux**. 🪟 Also runs on **Windows 10/11** through WSL ([see below](#windows-users)). 🍎 Not on macOS yet.
+🐧 **Linux** · 🍎 **macOS** ([Mac users](#mac-users)) · 🪟 **Windows 10/11** through WSL ([Windows users](#windows-users))
 
 ![Demo: pick a mode, check energy, scan models, and watch the HUD switch AIs](docs/demo.gif)
 
@@ -20,7 +20,7 @@ Use **Claude Code** (the AI coding assistant) with **free AI models**, or comple
 
 | | Free mode (online) | Offline mode | Offline "big" model |
 |---|---|---|---|
-| **System** | Ubuntu 24.04+ or Debian 13+ (64-bit) | same | same |
+| **System** | Ubuntu 24.04+ or Debian 13+ (64-bit), macOS 13+, or Windows 10/11 with WSL | same | same |
 | **Processor** | 64-bit Intel or AMD | 4+ cores | 4+ cores |
 | **Memory (RAM)** | **4 GB** | **8 GB** (needs ~4 GB free) | **24 GB** (needs ~15 GB free) |
 | **Free disk space** | **3 GB** | +3 GB | +13 GB |
@@ -28,7 +28,30 @@ Use **Claude Code** (the AI coding assistant) with **free AI models**, or comple
 | **Graphics card** | Not needed | Not needed (a GPU makes it faster) | Not needed |
 | **Accounts** | At least one free key (see below) | none | none |
 
-The launcher and game terminal work on the normal Ubuntu (GNOME) desktop. On other desktops, use the commands in a terminal.
+The launcher and game terminal work on the normal Ubuntu (GNOME) desktop, on macOS and on Windows (WSL). On other Linux desktops, use the commands in a terminal.
+
+### Mac users
+
+Runs **directly on macOS**, no extra system needed.
+
+| | Requirement | How to check |
+|---|---|---|
+| **macOS** | **macOS 13 Ventura or newer** | Apple menu  → About This Mac |
+| **Chip** | **Apple Silicon (M1 or newer)** recommended. Intel Macs work for free mode; offline mode is slow on them | Same window: "Chip" or "Processor" |
+| **Memory (RAM)** | **8 GB** for free mode, **16 GB** for offline mode | Same window: "Memory" |
+| **Disk** | About **6 GB** free (the installer adds Homebrew, Python and the launcher's window toolkit) | Apple menu → System Settings → General → Storage |
+| **Account** | An **administrator** account (to install Homebrew) | System Settings → Users & Groups |
+
+**Install:** press <kbd>Cmd</kbd>+<kbd>Space</kbd>, type **Terminal**, press Enter, and follow [3. Install](#3-install-about-10-minutes) below. Paste with <kbd>Cmd</kbd>+<kbd>V</kbd>. The first time it can take 15–20 minutes:
+- A window may ask to install Apple's **Command Line Tools**: click **Install** and wait. The installer continues by itself.
+- If you don't have **Homebrew** (the usual Mac package manager), it installs it. Type your Mac password and press <kbd>Return</kbd> when asked.
+
+**Using it on a Mac:** press <kbd>Cmd</kbd>+<kbd>Space</kbd>, type **Claude Launcher**, press Enter. The first time it opens a Terminal window, macOS asks *"Claude Launcher wants to control Terminal"*: click **OK**.
+
+Good to know:
+- **Offline mode is fast on Apple Silicon:** replies take seconds, not minutes.
+- **The launcher window looks a little different** from normal Mac apps, because it uses a cross-platform toolkit.
+- **Claude opens in the Mac's own Terminal** with dark neon colours. The full neon colour set is Linux-only for now.
 
 ### Windows users
 
@@ -208,11 +231,14 @@ AI coding tools such as Claude Code, Codex, Cursor and Gemini CLI read [`AGENTS.
 |---|---|
 | `claude-free: command not found` | Close the Terminal and open a new one |
 | HUD says *busy · switching player* for a long time | Open **Scan Models**. If all are red, today's free use is finished: use Pro or Offline |
-| "Can't connect" | Run `systemctl --user restart claude-free-proxy` |
+| "Can't connect" | Run `claude-free-service restart` |
 | `401` or "invalid key" | Make a new key, then run `claude-free-keys` |
 | Launcher looks like the old grey menu | Install the GTK parts: `sudo apt install python3-gi gir1.2-gtk-4.0` |
 | Offline: "issue with the selected model" | Run `ollama pull qwen3.5:2b` |
 | Offline is slow | Normal on a laptop: the first reply takes 1–2 minutes. Close Chrome and keep it plugged in |
+| **Mac:** Claude Launcher shows "could not open its window" | Run the install line again in Terminal. Meanwhile use `claude-free` in Terminal |
+| **Mac:** the launcher doesn't open Terminal | System Settings → Privacy & Security → Automation → allow Claude Launcher to control **Terminal** |
+| **Mac:** "Can't connect" | Run `claude-free-service restart` |
 | **Windows:** `wsl --install` fails or says virtualization is off | Switch on virtualization in the BIOS (often called *Intel VT-x*, *SVM* or *AMD-V*), restart, try again |
 | **Windows:** launcher window doesn't open | Update WSL: run `wsl --update` in PowerShell, then `wsl --shutdown`, and open Ubuntu again |
 
@@ -252,6 +278,11 @@ Each command uses its own settings folder (`~/.claude-free`, `~/.claude-local`),
 ---
 
 ## Version history
+
+### Version 2.2: macOS support
+- Runs **directly on macOS 13+** with the same single install line. On a Mac the installer sets up Homebrew, a login service for the translator, a *Claude Launcher* app (find it with Spotlight) and fast offline mode with Ollama.
+- New `claude-free-service` command to start, restart or check the translator on any system.
+- Automatic install tests on fresh Linux and macOS machines on every change.
 
 ### Version 2.1: Windows support (through WSL)
 - Runs on **Windows 10/11** through WSL, with the same single install line. The installer notices WSL and switches on what it needs.

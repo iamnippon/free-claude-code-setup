@@ -34,6 +34,6 @@ if [ -s "$K/cloudflare-key" ]; then
   askid cloudflare-account "Cloudflare account ID (32 letters/numbers, on the Workers AI page)" "Account ID, or Enter to keep/skip"
 fi
 ask groq       "Groq (very fast, small background jobs)" "https://console.groq.com/keys"
-if systemctl --user is-enabled claude-free-proxy >/dev/null 2>&1; then
-  systemctl --user restart claude-free-proxy && echo && echo "Translator restarted with the new keys."
+if "$HOME/.local/bin/claude-free-service" enabled; then
+  "$HOME/.local/bin/claude-free-service" restart && echo && echo "Translator restarted with the new keys."
 fi

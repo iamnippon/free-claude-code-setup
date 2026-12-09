@@ -4,7 +4,7 @@
 _claude_ollama() {
   local model="$1"; shift
   if ! curl -s -m 3 -o /dev/null http://127.0.0.1:4000/health/liveliness; then
-    echo "Starting the local translator..." >&2; systemctl --user start claude-free-proxy
+    echo "Starting the local translator..." >&2; "$HOME/.local/bin/claude-free-service" start
     for i in $(seq 1 30); do curl -s -m 2 -o /dev/null http://127.0.0.1:4000/health/liveliness && break; sleep 2; done
   fi
   CLAUDE_CONFIG_DIR="$HOME/.claude-local" \
@@ -40,7 +40,7 @@ _claude_free_env() {
 }
 claude-free() {
   if ! curl -s -m 3 -o /dev/null http://127.0.0.1:4000/health/liveliness; then
-    echo "Translator not running; starting it..." >&2; systemctl --user start claude-free-proxy
+    echo "Translator not running; starting it..." >&2; "$HOME/.local/bin/claude-free-service" start
     for i in $(seq 1 30); do curl -s -m 2 -o /dev/null http://127.0.0.1:4000/health/liveliness && break; sleep 2; done
   fi
   _claude_free_env http://127.0.0.1:4000 "${CLAUDE_FREE_MODEL:-auto}" "${CLAUDE_FREE_FAST_MODEL:-auto-fast}" "$(cat "$HOME/.claude-free/proxy-key")" "$@"

@@ -21,6 +21,16 @@ Explain things simply: the user may not be technical.
 
 ## 1. Check the computer
 
+**macOS:** supported directly (macOS 13+, Apple Silicon recommended, admin account). `setup.sh`
+installs Apple's Command Line Tools if missing (the user clicks Install in a pop-up); `install.sh`
+installs Homebrew if missing (needs the Mac password and Return), then `python pygobject3 gtk4
+librsvg` with brew, runs the translator as a launchd agent (`~/Library/LaunchAgents/
+local.claude-free-proxy.plist`, log `~/Library/Logs/claude-free-proxy.log`), adds the shell block to
+`~/.zshrc` and `~/.bashrc`, and creates `~/Applications/Claude Launcher.app`. Offline mode installs
+Ollama with brew and runs it as `local.ollama` with the same speed settings as Linux. Use
+`claude-free-service start|restart|stop|status|logs` instead of `systemctl` on every system. If the
+launcher can't open Terminal: System Settings → Privacy & Security → Automation.
+
 **Windows:** not supported natively. It runs inside WSL (Ubuntu) on Windows 11 or Windows 10 21H2+
 (64-bit, virtualization enabled, not in S mode). Have the user run `wsl --install -d Ubuntu` in an
 admin PowerShell, restart, then do everything below inside the Ubuntu window. `install.sh` detects
@@ -82,7 +92,7 @@ Open a **new** terminal first, so `~/.bashrc` is reloaded.
 
 ```bash
 type claude-free claude-local | head -2                    # both: "is a function"
-systemctl --user is-active claude-free-proxy               # active
+claude-free-service status                                 # running
 curl -s http://127.0.0.1:4000/health/liveliness            # "I'm alive!"
 claude-free-models                                         # list of model names
 ls -l ~/.claude-free/*-key                                 # -rw------- files, never print their contents
@@ -118,13 +128,13 @@ seconds. Or open **Claude Launcher → Scan Models** (key 7): green lamps are on
 |---|---|
 | `claude-free: command not found` | Open a new terminal, or run `source ~/.bashrc`. Check the `free-claude-code-setup` block is in `~/.bashrc` |
 | `claude: command not found` | Run `curl -fsSL https://claude.ai/install.sh \| bash`, then open a new terminal |
-| Can't connect / ECONNREFUSED 127.0.0.1:4000 | `systemctl --user restart claude-free-proxy`, then `journalctl --user -u claude-free-proxy -n 50`. Meanwhile use `claude-free-direct` (needs an OpenRouter key) |
+| Can't connect / ECONNREFUSED 127.0.0.1:4000 | `claude-free-service restart`, then `claude-free-service logs`. Meanwhile use `claude-free-direct` (needs an OpenRouter key) |
 | Translator won't start: `No such file …/venv/bin/litellm` | Run `./install.sh` again (it reinstalls LiteLLM) |
 | `401` / authentication error | A provider key is wrong or revoked: the user makes a new one and runs `claude-free-keys`. If the error mentions the proxy, check that `~/.claude-free/proxy-key` exists and restart the service |
 | `429`, "quota exceeded", "free-models-per-day" | Daily free limit reached. Fallback tries other providers; otherwise wait for the reset or use `claude` / `claude-local`. `claude-free-usage` shows the state |
 | Gemini error mentioning `CachedContent` | Already handled by `usage_logger.py` (it strips cache marks). If it appears, make sure `config.yaml` has `callbacks: usage_logger.usage_logger_instance` |
 | "Invalid signature in thinking block" | The user switched providers inside one conversation: start a new session |
-| A free model was removed (`404`, "model not found") | Free models change. Edit `~/.local/share/claude-free-proxy/config.yaml` (model list and fallbacks), then `systemctl --user restart claude-free-proxy`. See https://openrouter.ai/models?q=free |
+| A free model was removed (`404`, "model not found") | Free models change. Edit `~/.local/share/claude-free-proxy/config.yaml` (model list and fallbacks), then `claude-free-service restart`. See https://openrouter.ai/models?q=free |
 | `claude` (Pro) suddenly asks to log in or uses the wrong model | Some `ANTHROPIC_*` variable leaked into the shell or `~/.claude/settings.json`: remove it, open a new terminal, run `claude` → `/login` |
 | `claude-local` extremely slow | Normal on a CPU for the first reply (1–2 min). Close browsers; check `ollama ps`. Needs the translator running |
 | Launcher doesn't open a terminal | It needs `gnome-terminal` and `zenity`. On other desktops, use the commands in a terminal instead |
