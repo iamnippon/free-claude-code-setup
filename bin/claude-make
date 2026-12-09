@@ -110,8 +110,20 @@ def with_base(doc, src):
 
 
 # ---------------------------------------------------------------- browser outputs
+def weasy_pdf(doc, base_dir, out):
+    """PDF without a browser (works on Linux, Mac and Windows/WSL). Returns True if it worked."""
+    try:
+        import weasyprint
+        weasyprint.HTML(string=doc, base_url=base_dir + "/").write_pdf(out)
+        return os.path.exists(out) and os.path.getsize(out) > 0
+    except Exception as e:
+        print(f"(WeasyPrint could not make it: {type(e).__name__}: {str(e)[:120]})", file=sys.stderr)
+        return False
+
+
 def browser_render(src, doc, out, kind):
-    b = find_browser()
+    engine = os.environ.get("CLAUDE_MAKE_PDF_ENGINE", "")      # "weasyprint" forces the no-browser path (tests)
+    b = None if engine == "weasyprint" else find_browser()
     with tempfile.TemporaryDirectory() as td:
         page = os.path.join(td, "page.html")
         open(page, "w").write(with_base(doc, src))
@@ -125,10 +137,20 @@ def browser_render(src, doc, out, kind):
             subprocess.run(args + ["file://" + page], capture_output=True, timeout=180)
             if os.path.exists(out) and os.path.getsize(out) > 0:
                 return
-        if kind == "pdf" and find_office():
+        base_dir = os.path.dirname(os.path.abspath(src))
+        if kind == "pdf" and weasy_pdf(doc, base_dir, out):
+            return
+        if kind == "png":
+            tmp_pdf = os.path.join(td, "page.pdf")
+            if weasy_pdf(doc, base_dir, tmp_pdf) and shutil.which("pdftoppm"):
+                subprocess.run(["pdftoppm", "-png", "-r", "110", "-singlefile", "-f", "1", "-l", "1", tmp_pdf,
+                                os.path.splitext(out)[0]], capture_output=True, timeout=120)
+                if os.path.exists(out):
+                    return
+        if kind == "pdf" and find_office() and engine != "weasyprint":
             office_convert(page, out, "pdf:writer_web_pdf_Export")
             return
-        die("needs Google Chrome or Chromium (or LibreOffice for PDF). Install one, then run this again.")
+        die("could not make it: install Google Chrome or Chromium (or LibreOffice), or run the claude-free installer again.")
 
 
 def office_convert(src, out, filt):
@@ -510,13 +532,13 @@ def main():
         if ext == ".pdf":
             m = re.search(r"Pages:\s+(\d+)", subprocess.run(["pdfinfo", real], capture_output=True, text=True).stdout) if shutil.which("pdfinfo") else None
             info = f"{m.group(1)} pages" if m else ""
-            if m and int(m.group(1)) > 1 and shutil.which("pdftotext"):
+            if m and int(m.group(1)) > 1 and shutil.which("pdftotext") and "\\pagebreak" not in text and "page-break" not in text:
                 n = int(m.group(1))
                 pages = subprocess.run(["pdftotext", "-layout", real, "-"], capture_output=True, text=True).stdout.split("\f")
                 sizes = [len(x.strip()) for x in pages[:n]]
                 full = max(sizes[:-1] or [1])
                 if sizes[-1] < 0.25 * full:
-                    info += f" (the last page is only about {max(1, round(100 * sizes[-1] / full))}% full: shorten the text a little to fit {n - 1} pages, or add a bit to fill it)"
+                    info += f" (the last page is only about {max(1, round(100 * sizes[-1] / full))}% full: shorten the text a little to fit {n - 1} page{'s' if n > 2 else ''}, or add a bit to fill it)"
     elif ext in (".docx", ".odt", ".rtf"):
         target = real if ext == ".docx" else os.path.join(tempfile.mkdtemp(), "doc.docx")
         info = make_docx(src, full_html(src, text), target)

@@ -62,7 +62,7 @@ if [[ "$IS_MAC" == 1 && "$TEST" != 1 ]]; then
 fi
 if [[ "$IS_MAC" != 1 && "$TEST" != 1 ]]; then
   say "Checking system packages"
-  PKGS=(curl git python3-venv python3-pip zenity python3-gi gir1.2-gtk-4.0 poppler-utils tesseract-ocr catdoc)
+  PKGS=(curl git python3-venv python3-pip zenity python3-gi gir1.2-gtk-4.0 poppler-utils tesseract-ocr catdoc libpango-1.0-0 libpangoft2-1.0-0)
   command -v gnome-shell >/dev/null && PKGS+=(gnome-terminal)
   if [[ "$IS_WSL" == 1 ]]; then   # windows open on the Windows desktop through WSLg
     for p in gnome-terminal dbus-x11 fonts-ubuntu fonts-noto-color-emoji; do
@@ -114,7 +114,7 @@ if [[ "$TEST" != 1 ]]; then
   # document tools for claude-make (Word, PowerPoint, Excel, Markdown), in their own small venv
   TOOLS_VENV="$HOME/.local/share/claude-free-tools/venv"
   [[ -x "$TOOLS_VENV/bin/python" ]] || "$PY" -m venv "$TOOLS_VENV"
-  "$TOOLS_VENV/bin/pip" install -q --disable-pip-version-check markdown python-docx python-pptx openpyxl
+  "$TOOLS_VENV/bin/pip" install -q --disable-pip-version-check markdown python-docx python-pptx openpyxl weasyprint
 fi
 
 # ---------------------------------------------------------------- 4. keys (your own, free)
@@ -129,6 +129,29 @@ fi
 "$PY" - "$REPO_DIR" "$KEY_DIR" "$LOCAL_DIR" "$BIN" <<'PY'
 import json, os, sys
 repo, free_dir, local_dir, bin_dir = sys.argv[1:]
+
+
+def system_dirs():
+    if sys.platform == "darwin":   # not /usr/local, /opt/homebrew or /Applications: those are writable on a Mac
+        cands = ["/usr/bin", "/usr/lib", "/usr/libexec", "/usr/share", "/Library/Java/JavaVirtualMachines"]
+    else:                          # Linux and Windows (WSL); never /mnt/c (Windows files are writable)
+        cands = ["/usr", "/opt"]
+    me = os.getuid()
+    def locked(d):
+        if not os.path.isdir(d) or os.access(d, os.W_OK):
+            return False
+        for root, dirs, _ in os.walk(d):          # no folder inside (2 levels) that you own or can write
+            if root.count(os.sep) - d.count(os.sep) >= 2:
+                dirs[:] = []
+            for x in dirs:
+                p = os.path.join(root, x)
+                try:
+                    if os.lstat(p).st_uid == me or os.access(p, os.W_OK):
+                        return False
+                except OSError:
+                    pass
+        return True
+    return [d for d in cands if locked(d)]
 for src, dst, hud in (("claude-free-settings.json", free_dir, True), ("claude-local-settings.json", local_dir, False)):
     path = os.path.join(dst, "settings.json")
     try:
@@ -144,6 +167,12 @@ for src, dst, hud in (("claude-free-settings.json", free_dir, True), ("claude-lo
     # read-only commands that skip auto mode's safety check (each check costs ~30K tokens); yours are kept
     perms = cur.setdefault("permissions", {})
     perms["allow"] = perms.get("allow", []) + [x for x in new.get("permissions", {}).get("allow", []) if x not in perms.get("allow", [])]
+    # system program folders the AI may LOOK at without a ~30K-token safety check (e.g. "where is Java?").
+    # Only folders you cannot change without your password are added (checked on this computer).
+    extra = perms.setdefault("additionalDirectories", [])
+    for d in system_dirs():
+        if d not in extra:
+            extra.append(d)
     if "Grinding XP" in json.dumps(cur.get("spinnerVerbs", {})):   # our v2.0 words -> new spooky set
         cur["spinnerVerbs"] = new["spinnerVerbs"]
     if hud and "statusLine" not in cur:

@@ -59,6 +59,16 @@ jobs:
           ~/.local/bin/claude-peek t.docx | grep -q Hello
           ~/.local/bin/claude-peek t.pptx | grep -q "Slide two"
           ! ~/.local/bin/claude-make t.md /tmp/x.pdf
+          CLAUDE_MAKE_PDF_ENGINE=weasyprint ~/.local/bin/claude-make t.md t-w.pdf   # no-browser path (Windows/WSL)
+          python3 - <<'PY'
+          import json, os, sys
+          d = json.load(open(os.path.expanduser("~/.claude-free/settings.json")))["permissions"]
+          dirs = d.get("additionalDirectories", [])
+          print("readable system folders:", dirs)
+          assert "Bash(claude-make:*)" in d["allow"] and "Bash(claude-peek:*)" in d["allow"]
+          assert not any(x in dirs for x in ("/usr/local", "/opt/homebrew", "/Applications")), "writable folder added"
+          assert dirs, "no system folders added"
+          PY
 
       - name: Launcher toolkit loads
         run: |

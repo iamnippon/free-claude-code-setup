@@ -80,7 +80,7 @@ Not supported: Windows 7, 8 and 8.1, 32-bit Windows, and computers where your sc
 3. In the **Ubuntu** window, follow [3. Install](#3-install-about-10-minutes) below, same as Linux.
    - The first time, the installer may ask you to restart WSL: close Ubuntu, run `wsl --shutdown` in PowerShell, open **Ubuntu** from the Start menu, and run the install line again.
 
-**Using it on Windows:** open **Ubuntu** from the Start menu, then type `claude-launcher` (it may also appear in the Start menu as *Claude Launcher*). Keep your projects inside Ubuntu, e.g. `~/projects`, not on `C:`, because it's much faster.
+**Using it on Windows:** open **Ubuntu** from the Start menu, then type `claude-launcher` (it may also appear in the Start menu as *Claude Launcher*). Keep your projects inside Ubuntu, e.g. `~/projects`, not on `C:`, because it's much faster. To open files Claude made (PDF, Word, slides…) in Windows, type `explorer.exe .` in that folder, or find them in File Explorer under **Linux → Ubuntu → home**.
 
 ---
 
@@ -243,6 +243,7 @@ Every step Claude takes re-sends its instructions and tool list before your actu
 - **Auto mode's safety check is cheaper.** In auto permission mode, Claude Code asks the AI "is this command safe?" before running it, and each check sends ~30,000 tokens. Read-only commands such as `pdfinfo`, `file`, `wc`, `git log`, `git diff`, `fc-list` and common `--version` checks are pre-allowed, so they skip the check, also when chained with `&&`, `;` or `|`. The free AI is told to prefer such simple commands over loops and `python -c` when it only looks around. Any other check goes to a mid-tier model, not your main one, and the HUD doesn't count it as a move. Your own allow rules in `~/.claude-free/settings.json` are kept.
 - **Files are read in their cheapest form.** `claude-peek` turns any file into text before the AI reads it: PDF, Word, Excel, PowerPoint, OpenDocument, HTML, CSV and EPUB become plain text, images give their text (OCR), and big code files give an outline with line numbers, so only the needed lines are read. The free AI is told to use it first. That keeps the conversation on the main model with its cache, instead of switching to a vision model for page pictures. A 3-page PDF is about 2,300 tokens as text, and an 800-line code file's outline is about 4% of the file.
 - **Text instead of pictures, automatically.** Even when the AI reads an image or PDF file directly, the translator checks it first. If it's mostly text (OCR for images, the text layer for PDFs), it sends the text instead of the pictures, so the task stays on the same AI with its cache. Measured on a screenshot: 7,488 → 277 new tokens. If the AI needs to *see* it (layout, photo, chart, design), it reads the file again and gets the real picture. If the AI already ran `claude-peek` on that file, its first read gets the picture straight away. Images you paste into the chat are never changed. Turn it off with `CLAUDE_FREE_OCR_FIRST=0` in the translator's environment.
+- **Looking at system folders is free.** Commands that only look at program folders (for example "where is Java?") don't trigger a safety check. Only folders you can't change without your password are added; your home folder and private files are still checked.
 - **Busy or failing AIs are skipped at once.** When a provider says it's busy or has a server error, the translator moves to the next AI straight away and skips the failing one: 1 minute after the first failure, then 2, 4, 8, up to 15 minutes while it keeps failing. Its first success resets this. Your conversation stays on one AI, so its cache stays warm and you don't wait 10–25 seconds at the start of each task.
 - **Documents in a few steps.** Asked for a PDF, Word file, slides or a spreadsheet, the free AI writes the content once as simple Markdown and runs `claude-make`, which builds the finished file (clean styling, page or slide count reported). No checking fonts or installed tools first, no safety checks. Measured (Claude Free, auto mode): a **3-page PDF** in 6 steps, 28 s, ~48K tokens sent (81% cached), 0 safety checks; a **6-slide PowerPoint** with speaker notes in 4 steps, 14 s. Before, a similar PDF request used ~242K tokens and never produced the file.
 - **Code without waste.** The free AI is told to change files with Edit instead of rewriting them, and to write big files in parts, so a failed reply loses little. Measured: a tested Python to-do app in 4 steps, 30 s (only running the code is safety-checked).
@@ -322,21 +323,35 @@ Each command uses its own settings folder (`~/.claude-free`, `~/.claude-local`),
 
 ## Version history
 
-### Version 2.4: smart token saving and "When Pro runs out"
-- **About 45% less sent with every step:** free mode loads only the tools free models use well (measured: ~12,600 → ~6,900 tokens per step).
-- **Prompt caching measured and shown:** Munito re-uses up to ~97% of each request from its cache; the HUD shows ♻ % cached.
-- **Explorer sub-agent** and a **mid-tier model for sub-agents**, so file-reading stays out of the main conversation and the main quota lasts longer.
-- **`claude-free-map`:** compact project map, read only when needed.
-- **`/savepoint` and `claude-continue`:** save your progress and continue in Free, Offline or Pro, with an automatic save point when you forgot (built locally, no AI). Private projects continue Offline only.
-- Launcher: always asks which project folder to open before starting (the last one is pre-selected).
-- Launcher: the **⏩ CONTINUE** tile replaces Backup Free (still available as `claude-free-direct`).
-- Privacy: your account e-mail is no longer sent to free providers.
-- **`claude-make`**: one Markdown/HTML/CSV file becomes a PDF, Word, PowerPoint, Excel, OpenDocument, web page or image. Pre-allowed: it only writes document types, only in the project folder, and never replaces a file it didn't make. Plus short tips that stop over-planning for documents and code.
-- **`claude-peek`**: documents, spreadsheets, slides, images (OCR) and big code files are read as text or an outline, not as page pictures or whole files. The installer adds `poppler-utils`, `tesseract-ocr` and `catdoc` for it.
-- Text-heavy images and PDFs read by the AI are sent as text, not pictures (first read; a second read gets the picture).
-- A busy provider is skipped for a minute instead of retried (saved up to a minute of waiting per step).
-- Background jobs (titles, summaries) no longer try Groq first; it rejected them.
-- Auto mode's safety check: read-only commands skip it, the rest use a mid-tier model (a real PDF task went from ~64K to ~32K tokens).
+### Version 2.4: smart token saving, documents and "When Pro runs out"
+**Measured on real tasks (Claude Free, auto mode):** "Create a 3-page PDF essay" went from ~242K tokens sent with no PDF at all to **~42K sent, ~9.6K new, 0 safety checks, a finished 3-page PDF in 30 s**. A screenshot question's image step went from 7,488 to **277** new tokens.
+
+**Fewer tokens every step**
+- Free mode loads only the 7 tools free models use well: ~12,600 → ~6,900 tokens per step (45% less).
+- Prompt caching measured and shown: up to ~97% of each step is re-used; the HUD shows ♻ % cached.
+- Explorer sub-agent, and sub-agents on a mid-tier model; `claude-free-map` for a compact project map.
+
+**Files read cheaply**
+- `claude-peek`: documents, spreadsheets, slides, images (OCR) and big code files are read as text or an outline.
+- Text-heavy images and PDFs are sent as text even when the AI reads them directly. A second read, or a read after `claude-peek`, gets the real picture.
+
+**Documents and code in a few steps**
+- `claude-make`: one Markdown/HTML/CSV file becomes a PDF, Word, PowerPoint, Excel, OpenDocument, web page or image. It reports pages and slides, and warns when a PDF's last page is nearly empty. It works without a browser too (built-in PDF engine), so it also works on Windows (WSL).
+- Short tips stop over-planning (no font or tool hunting, content first) and keep code edits small (Edit instead of rewriting, big files in parts).
+
+**Fewer safety checks (auto mode)**
+- Read-only and harmless commands are pre-allowed (also when chained), as are `claude-peek` and `claude-make`. Remaining checks go to a mid-tier model and aren't counted as moves.
+- The AI may look in system program folders (`/usr`, `/opt` on Linux and Windows/WSL; `/usr/bin`, `/usr/lib`, `/usr/share` and Java on Mac) without a check. The installer only adds folders you can't change without your password.
+
+**Reliability**
+- A busy or failing provider is skipped at once: 1 minute, then 2, 4 … up to 15 minutes while it keeps failing. No more 10–25 s waits, and the cache stays warm.
+- Background jobs (titles, summaries) no longer try Groq first.
+
+**When Pro runs out**
+- `/savepoint` and `claude-continue` (or the launcher's **⏩ CONTINUE** tile): carry on in Free, Offline or Pro. If you forgot to save, an automatic save point is built on your computer (no AI). Private projects continue Offline only.
+- The launcher asks which project folder to open every time (the last one is pre-selected).
+
+**Privacy:** your account e-mail is no longer sent to free providers.
 
 ### Version 2.3: spooky game intro and game HUD
 - Animated ASCII-art intro: a glowing AI eye opens, looks around and blinks before Claude starts. Crimson for Claude Free, cyan for Offline. Any key skips it; `CLAUDE_FREE_SPLASH=0` turns it off.

@@ -42,6 +42,11 @@ Explain things simply: the user may not be technical.
   python-pptx, openpyxl in `~/.local/share/claude-free-tools/venv`; odt/odp/ods/rtf via LibreOffice). It writes only
   document types inside the current/source folder and only replaces files listed in `~/.claude-free/made-files.txt`.
   Pre-allowed as `Bash(claude-make:*)`; the tips block also covers documents and code (Edit, write big files in parts).
+  PDF/PNG engine order: Chrome/Chromium/Edge/Brave, then WeasyPrint (tools venv, works on WSL with no browser), then
+  LibreOffice. `CLAUDE_MAKE_PDF_ENGINE=weasyprint` forces WeasyPrint.
+- `permissions.additionalDirectories` in Free/Offline settings lists system program folders the model may read without a
+  safety check (Linux/WSL: `/usr`, `/opt`; Mac: `/usr/bin`, `/usr/lib`, `/usr/libexec`, `/usr/share`, Java). The
+  installer adds only folders that exist and that the user cannot write (checked two levels deep).
 - `claude-free-map` writes `.claude/PROJECT_MAP.md` and a short pointer block in the project's `CLAUDE.md`.
 
 ## 1. Check the computer
