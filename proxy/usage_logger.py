@@ -7,6 +7,7 @@ No keys and no message contents are recorded.
 import datetime as dt
 import json
 import os
+import re
 import time
 from zoneinfo import ZoneInfo
 
@@ -16,7 +17,18 @@ LOG_PATH = os.path.expanduser("~/.claude-free/usage.log")
 MAX_BYTES = 5 * 1024 * 1024  # rotate at 5 MB (keeps one old file)
 
 
-def _write(kwargs, ok):
+def _cached(slo, response_obj):
+    """Prompt tokens the provider served from its cache (0 if it doesn't report caching)."""
+    try:
+        u = getattr(response_obj, "usage", None) or ((slo.get("metadata") or {}).get("usage_object") or {})
+        get = (lambda o, k: o.get(k) if isinstance(o, dict) else getattr(o, k, None))
+        d = get(u, "prompt_tokens_details")
+        return int((d and get(d, "cached_tokens")) or get(u, "cache_read_input_tokens") or 0)
+    except Exception:
+        return 0
+
+
+def _write(kwargs, ok, response_obj=None):
     try:
         slo = kwargs.get("standard_logging_object") or {}
         err = ""
@@ -37,6 +49,7 @@ def _write(kwargs, ok):
             "model": slo.get("model") or kwargs.get("model") or "",
             "in": slo.get("prompt_tokens") or 0,
             "out": slo.get("completion_tokens") or 0,
+            "cached": _cached(slo, response_obj) if ok else 0,
             "ok": ok,
             "err": err,
         }
@@ -59,6 +72,9 @@ ORDER = {
     "vision": ["vision-gemini", "munito-qwen", "gemma", "openrouter-free"],    # request contains an image
     "long":   ["gemini-lite", "munito-deepseek", "munito-glm", "glm-flash"],   # very long conversation
     "fast":   ["groq-oss-20b", "munito-glm", "glm-flash-quick", "gemini-lite"],  # Claude Code background jobs
+    # sub-agents (e.g. the explorer): good mid-tier models, so the main model's quota lasts longer
+    "agent":  ["munito-glm", "munito-deepseek-v4", "gemini-lite", "glm-flash", "munito-deepseek",
+               "nemotron-ultra", "cf-oss-120b", "openrouter-free"],
 }
 PROVIDER = {"gemini-lite": "gemini", "vision-gemini": "gemini", "gemma": "gemini", "gemini-flash": "gemini",
             "glm-flash": "zai", "glm-flash-quick": "zai", "glm-flash-old": "zai",
@@ -122,10 +138,10 @@ def _has_image(messages):
 
 
 def _choose(data):
-    kind = "fast" if data.get("model") == "auto-fast" else "main"
+    kind = {"auto-fast": "fast", "auto-agent": "agent"}.get(data.get("model"), "main")
     if _has_image(data.get("messages")):
         kind = "vision"
-    elif kind == "main" and len(json.dumps(data.get("messages", ""))) + len(json.dumps(data.get("system", ""))) > LONG_CHARS:
+    elif kind in ("main", "agent") and len(json.dumps(data.get("messages", ""))) + len(json.dumps(data.get("system", ""))) > LONG_CHARS:
         kind = "long"
     used_up = _load_used_up()
     for name in ORDER[kind]:
@@ -194,13 +210,31 @@ def _strip_cache_control(obj):
             _strip_cache_control(v)
 
 
+# ---------------- privacy ----------------
+# Claude Code adds your account e-mail to its background context. Free providers don't
+# need it, so it is removed before a request leaves this computer.
+_EMAIL_SECTION = re.compile(r"# userEmail\n.*?(?=\n# |\n</system-reminder>|\Z)", re.S)
+
+
+def _strip_private(messages):
+    for m in messages or []:
+        c = m.get("content") if isinstance(m, dict) else None
+        if isinstance(c, str) and "# userEmail" in c:
+            m["content"] = _EMAIL_SECTION.sub("", c)
+        elif isinstance(c, list):
+            for part in c:
+                if isinstance(part, dict) and isinstance(part.get("text"), str) and "# userEmail" in part["text"]:
+                    part["text"] = _EMAIL_SECTION.sub("", part["text"])
+
+
 class UsageLogger(CustomLogger):
     async def async_pre_call_hook(self, user_api_key_dict, cache, data, call_type):
         try:
             for k in ("system", "messages", "tools"):
                 if k in data:
                     _strip_cache_control(data[k])
-            if data.get("model") in ("auto", "auto-fast"):
+            _strip_private(data.get("messages"))
+            if data.get("model") in ("auto", "auto-fast", "auto-agent"):
                 _trim_history(data.get("messages"))
                 data["model"] = _choose(data)
             if str(data.get("model", "")).startswith("local-"):
@@ -212,7 +246,7 @@ class UsageLogger(CustomLogger):
         return data
 
     async def async_log_success_event(self, kwargs, response_obj, start_time, end_time):
-        _write(kwargs, True)
+        _write(kwargs, True, response_obj)
 
     async def async_log_failure_event(self, kwargs, response_obj, start_time, end_time):
         _write(kwargs, False)

@@ -1,0 +1,150 @@
+#!/usr/bin/env python3
+"""Write a compact map of the current project to .claude/PROJECT_MAP.md (no AI, nothing sent anywhere).
+
+    claude-free-map            # in your project folder
+
+Any Claude (Pro, Free or Offline) can read the map instead of exploring the project file by
+file, which saves many steps at the start of a session. A two-line pointer is added to the
+project's CLAUDE.md, so the map itself is only read when needed (it is not sent with every step).
+"""
+import json
+import os
+import subprocess
+import sys
+
+SKIP_DIRS = {".git", "node_modules", "venv", ".venv", "env", "__pycache__", "dist", "build", ".next", ".nuxt",
+             "target", ".cache", ".idea", ".vscode", "coverage", ".pytest_cache", ".mypy_cache", "vendor", ".claude"}
+CODE_EXT = {".py", ".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs", ".vue", ".svelte", ".html", ".css", ".scss", ".go",
+            ".rs", ".java", ".kt", ".swift", ".rb", ".php", ".c", ".h", ".cpp", ".hpp", ".cs", ".sh", ".sql", ".md",
+            ".json", ".yaml", ".yml", ".toml", ".dart", ".lua"}
+MAX_ENTRIES = 160
+POINTER_START, POINTER_END = "<!-- claude-free-map:start -->", "<!-- claude-free-map:end -->"
+POINTER = (f"{POINTER_START}\n## Project map\nA compact map of this project (folders, key files, size) is in "
+           f"`.claude/PROJECT_MAP.md`. Read it before exploring files one by one. Refresh it with `claude-free-map`.\n"
+           f"{POINTER_END}\n")
+
+
+def lines_in(path):
+    try:
+        with open(path, "rb") as f:
+            return sum(1 for _ in f)
+    except OSError:
+        return 0
+
+
+def first_comment(path):
+    """First docstring / comment line of a code file, as a hint of what it does."""
+    try:
+        with open(path, errors="replace") as f:
+            for i, line in enumerate(f):
+                s = line.strip().strip('"\'').strip()
+                if i > 12:
+                    break
+                for p in ("#!", "# -*-", "'use strict'", '"use strict"'):
+                    if s.startswith(p):
+                        s = ""
+                for p in ("//", "#", "/*", "*", "--", "<!--"):
+                    if s.startswith(p):
+                        s = s[len(p):].strip(" */->")
+                        break
+                if len(s) > 12 and not s.startswith(("import ", "from ", "package ", "<?", "{", "<")):
+                    return s[:90]
+    except OSError:
+        pass
+    return ""
+
+
+def is_script(path):
+    try:
+        with open(path, "rb") as f:
+            return f.read(2) == b"#!"
+    except OSError:
+        return False
+
+
+def has_code(d):
+    """Folder (or a sub-folder) holds at least one mapped file."""
+    for dd, dirs, files in os.walk(d):
+        dirs[:] = [x for x in dirs if x not in SKIP_DIRS and not x.startswith(".")]
+        for fn in files:
+            ext = os.path.splitext(fn)[1].lower()
+            if ext in CODE_EXT or (ext == "" and is_script(os.path.join(dd, fn))):
+                return True
+    return False
+
+
+def tree(root):
+    out, count = [], 0
+    for d, dirs, files in os.walk(root):
+        dirs[:] = sorted(x for x in dirs if x not in SKIP_DIRS and not x.startswith("."))
+        depth = os.path.relpath(d, root).count(os.sep) + (0 if d == root else 1)
+        if depth > 4:
+            dirs[:] = []
+            continue
+        rel = os.path.relpath(d, root)
+        if rel != "." and has_code(d):
+            out.append(f"{'  ' * (depth - 1)}{os.path.basename(d)}/")
+        for fn in sorted(files):
+            ext = os.path.splitext(fn)[1].lower()
+            p = os.path.join(d, fn)
+            if ext not in CODE_EXT and fn not in ("Makefile", "Dockerfile") and not (ext == "" and is_script(p)):
+                continue
+            count += 1
+            if count > MAX_ENTRIES:
+                continue
+            hint = first_comment(p) if ext not in (".json", ".md", ".yaml", ".yml", ".toml") else ""
+            out.append(f"{'  ' * depth}{fn}  ({lines_in(p)} lines){'  - ' + hint if hint else ''}")
+    if count > MAX_ENTRIES:
+        out.append(f"... and {count - MAX_ENTRIES} more files (map shortened)")
+    return out
+
+
+def stack(root):
+    info = []
+    pj = os.path.join(root, "package.json")
+    if os.path.exists(pj):
+        try:
+            d = json.load(open(pj))
+            deps = list((d.get("dependencies") or {}).keys())[:12]
+            info.append(f"- Node project `{d.get('name', '')}`. Scripts: " +
+                        ", ".join(f"`npm run {k}`" for k in (d.get("scripts") or {})) + (f". Main packages: {', '.join(deps)}" if deps else ""))
+        except Exception:
+            info.append("- Node project (package.json)")
+    for fn, label in (("pyproject.toml", "Python project (pyproject.toml)"), ("requirements.txt", "Python packages in requirements.txt"),
+                      ("Cargo.toml", "Rust project"), ("go.mod", "Go project"), ("pubspec.yaml", "Flutter/Dart project"),
+                      ("composer.json", "PHP project"), ("Gemfile", "Ruby project"), ("docker-compose.yml", "Docker Compose setup")):
+        if os.path.exists(os.path.join(root, fn)):
+            info.append(f"- {label}")
+    try:
+        branch = subprocess.run(["git", "-C", root, "branch", "--show-current"], capture_output=True, text=True, timeout=5).stdout.strip()
+        if branch:
+            info.append(f"- Git branch when mapped: `{branch}`")
+    except Exception:
+        pass
+    return info or ["- (no package file found)"]
+
+
+def main():
+    root = os.getcwd()
+    if root == os.path.expanduser("~"):
+        sys.exit("Run this inside a project folder, not your home folder.")
+    os.makedirs(os.path.join(root, ".claude"), exist_ok=True)
+    body = ["# Project map", f"Made by `claude-free-map` (no AI). Folder: `{os.path.basename(root)}`", "",
+            "## Stack", *stack(root), "", "## Files (lines, and the first comment of each code file)", "```", *tree(root), "```", ""]
+    with open(os.path.join(root, ".claude", "PROJECT_MAP.md"), "w") as f:
+        f.write("\n".join(body))
+    md = os.path.join(root, "CLAUDE.md")
+    text = open(md).read() if os.path.exists(md) else ""
+    if POINTER_START in text:
+        a, b = text.index(POINTER_START), text.index(POINTER_END) + len(POINTER_END)
+        text = text[:a] + POINTER.rstrip("\n") + text[b:]
+    else:
+        text = (text.rstrip("\n") + "\n\n" if text.strip() else "") + POINTER
+    with open(md, "w") as f:
+        f.write(text)
+    n = sum(1 for l in body if "lines)" in l)
+    print(f"Project map written: .claude/PROJECT_MAP.md ({n} files). Pointer added to CLAUDE.md.")
+
+
+if __name__ == "__main__":
+    main()

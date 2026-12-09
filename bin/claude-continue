@@ -1,0 +1,147 @@
+#!/usr/bin/env python3
+"""Continue your work in another mode, e.g. when Claude Pro runs out of usage.
+
+    claude-continue              # continue in Claude Free (free cloud AIs)
+    claude-continue --local      # continue Offline (nothing leaves this computer)
+    claude-continue --pro        # back to Claude Pro (when its usage has reset)
+    claude-continue --private    # mark this project private: from now on it continues Offline only
+
+It uses the save point .claude/PROGRESS.md (made with /savepoint). If there is none, or the last
+session is newer than it, it builds an automatic save point from that session ON THIS COMPUTER
+(no AI, nothing sent): your last requests, the files changed, the last answer and git status.
+"""
+import datetime as dt
+import glob
+import json
+import os
+import re
+import subprocess
+import sys
+
+HOME = os.path.expanduser("~")
+CONFIGS = {"Pro": os.path.join(HOME, ".claude"), "Free": os.path.join(HOME, ".claude-free"),
+           "Offline": os.path.join(HOME, ".claude-local")}
+EDIT_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
+
+
+def latest_session(root):
+    """Newest conversation file for this folder across Pro, Free and Offline."""
+    enc = re.sub(r"[^A-Za-z0-9]", "-", root)
+    best = None
+    for mode, conf in CONFIGS.items():
+        for f in glob.glob(os.path.join(conf, "projects", enc, "*.jsonl")):
+            m = os.path.getmtime(f)
+            if not best or m > best[0]:
+                best = (m, f, mode)
+    return best
+
+
+def text_of(content):
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        return "\n".join(b.get("text", "") for b in content if isinstance(b, dict) and b.get("type") == "text")
+    return ""
+
+
+def auto_savepoint(path, mode, root):
+    asks, files, last_answer, todos = [], [], "", []
+    with open(path, errors="replace") as f:
+        for line in f:
+            try:
+                r = json.loads(line)
+            except Exception:
+                continue
+            msg = r.get("message") or {}
+            c = msg.get("content")
+            if r.get("type") == "user" and not r.get("isMeta"):
+                t = text_of(c).strip()
+                if t and not t.startswith("<") and not (isinstance(c, list) and any(
+                        isinstance(b, dict) and b.get("type") == "tool_result" for b in c)):
+                    asks.append(t)
+            elif r.get("type") == "assistant" and isinstance(c, list):
+                t = text_of(c).strip()
+                if t:
+                    last_answer = t
+                for b in c:
+                    if isinstance(b, dict) and b.get("type") == "tool_use":
+                        inp = b.get("input") or {}
+                        if b.get("name") in EDIT_TOOLS:
+                            p = inp.get("file_path") or inp.get("notebook_path")
+                            if p and p.startswith(root + os.sep):     # only files in this project
+                                p = os.path.relpath(p, root)
+                                if p not in files:
+                                    files.append(p)
+                        elif b.get("name") == "TodoWrite" and isinstance(inp.get("todos"), list):
+                            todos = [f"[{x.get('status', '')}] {x.get('content', '')}" for x in inp["todos"]]
+                        elif b.get("name") == "TaskCreate" and inp.get("subject"):
+                            todos.append(f"[task] {inp.get('subject')}")
+
+    def git(*a):
+        try:
+            return subprocess.run(["git", "-C", root, *a], capture_output=True, text=True, timeout=10).stdout.strip()
+        except Exception:
+            return ""
+    status, stat = git("status", "--short"), git("diff", "--stat")
+    when = dt.datetime.fromtimestamp(os.path.getmtime(path)).strftime("%Y-%m-%d %H:%M")
+    cut = lambda s, n: s if len(s) <= n else s[:n] + " …"
+    out = ["# Automatic save point",
+           f"- Built by `claude-continue` from the last {mode} session (ended {when}), on this computer, no AI used.",
+           "- It is a rough summary. Check the files before big changes.", "",
+           "## What I asked for (latest last)", *[f"- {cut(a.replace(chr(10), ' '), 400)}" for a in asks[-6:]], ""]
+    if todos:
+        out += ["## Task list at the end", *[f"- {cut(t, 200)}" for t in todos[-15:]], ""]
+    out += ["## Files changed in that session", *([f"- `{p}`" for p in files[-40:]] or ["- (none recorded)"]), "",
+            "## The AI's last message", cut(last_answer, 2500) or "(none)", ""]
+    if status or stat:
+        out += ["## Git: uncommitted changes", "```", cut(status, 1500), cut(stat.splitlines()[-1] if stat else "", 200), "```", ""]
+    out += ["## Next steps", "- Work these out from the last request and the last message above, then continue."]
+    return "\n".join(out) + "\n"
+
+
+def main():
+    args = sys.argv[1:]
+    if {"-h", "--help"} & set(args):
+        print(__doc__)
+        return
+    root = os.getcwd()
+    if root == HOME:
+        sys.exit("Go to your project folder first (cd my-project), then run claude-continue.")
+    cdir = os.path.join(root, ".claude")
+    os.makedirs(cdir, exist_ok=True)
+    marker = os.path.join(cdir, "private")
+    if "--private" in args and not os.path.exists(marker):
+        open(marker, "w").write("This project is private: claude-continue uses Offline or Pro, never free cloud AIs.\n")
+        print("Marked this project as private.")
+    target = "pro" if "--pro" in args else "local" if "--local" in args else "free"
+    if target == "free" and os.path.exists(marker):
+        print("This project is marked private, so it continues Offline (use --pro for Claude Pro).")
+        target = "local"
+
+    progress = os.path.join(cdir, "PROGRESS.md")
+    auto = os.path.join(cdir, "PROGRESS.auto.md")
+    sess = latest_session(root)
+    read = []
+    if os.path.exists(progress):
+        read.append(".claude/PROGRESS.md")
+    if sess and (not os.path.exists(progress) or sess[0] > os.path.getmtime(progress) + 60):
+        with open(auto, "w") as f:
+            f.write(auto_savepoint(sess[1], sess[2], root))
+        read.append(".claude/PROGRESS.auto.md")
+        print(f"Built an automatic save point from your last {sess[2]} session (no AI used): .claude/PROGRESS.auto.md")
+    if not read:
+        sys.exit("Nothing to continue here yet: no save point and no earlier session for this folder.")
+
+    files = " and then ".join(f"`{p}`" for p in read)
+    prompt = (f"Continue the work in this project. First read {files} (save points from the previous session"
+              f"{'; the automatic one describes what happened after the manual one' if len(read) > 1 else ''}). "
+              "If `.claude/PROJECT_MAP.md` exists, use it to find files. Then carry on from the next steps. "
+              "Work in small steps and, after each finished step, update `.claude/PROGRESS.md` (Done / Next steps) "
+              "so the work can be continued again later.")
+    cmd = {"free": "claude-free", "local": "claude-local", "pro": "claude"}[target]
+    print(f"Starting {cmd} …")
+    os.execvp("bash", ["bash", "-ic", f'{cmd} "$1"', "bash", prompt])
+
+
+if __name__ == "__main__":
+    main()

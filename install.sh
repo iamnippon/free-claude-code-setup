@@ -157,7 +157,14 @@ say "Adding commands and the Claude Launcher app"
 mkdir -p "$BIN" "$HOME/.config/claude-free" "$HOME/.local/share/applications" "$HOME/.local/share/icons"
 install -m 755 "$REPO_DIR"/bin/claude-launcher "$REPO_DIR"/bin/claude-launcher-game "$REPO_DIR"/bin/claude-launcher-classic \
   "$REPO_DIR"/bin/claude-free-usage "$REPO_DIR"/bin/claude-free-statusline "$REPO_DIR"/bin/claude-free-keys \
-  "$REPO_DIR"/bin/claude-free-service "$REPO_DIR"/bin/claude-free-splash "$BIN/"
+  "$REPO_DIR"/bin/claude-free-service "$REPO_DIR"/bin/claude-free-splash \
+  "$REPO_DIR"/bin/claude-free-map "$REPO_DIR"/bin/claude-continue "$BIN/"
+# explorer sub-agent (Free) and the /savepoint command (Pro, Free and Offline; a small text file each)
+mkdir -p "$KEY_DIR/agents"
+cp "$REPO_DIR/config/agents/explorer.md" "$KEY_DIR/agents/explorer.md"
+for D in "$HOME/.claude" "$KEY_DIR" "$LOCAL_DIR"; do
+  mkdir -p "$D/commands" && cp "$REPO_DIR/config/commands/savepoint.md" "$D/commands/savepoint.md"
+done
 mkdir -p "$HOME/.config/claude-launcher"
 cp "$REPO_DIR/shell/claude-free.sh" "$HOME/.config/claude-free/claude-free.sh"
 if [[ "$IS_MAC" == 1 ]]; then

@@ -18,6 +18,9 @@ rm -rf ~/.local/share/claude-free-proxy ~/.config/claude-free
 rm -f ~/.local/bin/claude-launcher ~/.local/bin/claude-launcher-game ~/.local/bin/claude-launcher-classic \
       ~/.local/bin/claude-free-usage ~/.local/bin/claude-free-statusline ~/.local/bin/claude-free-keys \
       ~/.local/bin/claude-free-service ~/.local/bin/claude-free-splash \
+      ~/.local/bin/claude-free-map ~/.local/bin/claude-continue \
+      ~/.claude/commands/savepoint.md ~/.claude-free/commands/savepoint.md ~/.claude-local/commands/savepoint.md \
+      ~/.claude-free/agents/explorer.md \
       ~/.local/share/applications/claude-launcher.desktop ~/.local/share/icons/claude-launcher.svg \
       ~/.local/share/icons/hicolor/scalable/apps/claude-launcher.svg
 # remove the neon "Claude Game" terminal profile (your default profile is untouched)

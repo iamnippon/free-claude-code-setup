@@ -11,6 +11,8 @@ model_list:
     litellm_params: {model: gemini/gemini-flash-lite-latest, api_key: os.environ/GEMINI_API_KEY}
   - model_name: auto-fast
     litellm_params: {model: groq/openai/gpt-oss-20b, api_key: os.environ/GROQ_API_KEY}
+  - model_name: auto-agent   # sub-agents: usage_logger.py picks a mid-tier model
+    litellm_params: {model: gemini/gemini-flash-lite-latest, api_key: os.environ/GEMINI_API_KEY}
 
   # ===== Individual models (still usable by name; hidden under "Advanced" in the launcher)
   # --- Gemini (Google AI Studio free tier) ---
@@ -79,6 +81,7 @@ router_settings:
     - {auto: [munito-deepseek, glm-flash, munito-glm, nemotron-ultra, cf-oss-120b]}
     - {vision-gemini: [munito-qwen, gemma, openrouter-free]}
     - {auto-fast: [glm-flash-quick, gemini-lite, nemotron-fast]}
+    - {auto-agent: [munito-glm, glm-flash, nemotron-ultra, cf-oss-120b]}
     # --- individual models ---
     - {munito-deepseek: [munito-glm, gemini-lite, glm-flash, cf-oss-120b]}
     - {munito-glm: [munito-deepseek, gemini-lite, glm-flash, cf-oss-120b]}

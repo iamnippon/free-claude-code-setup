@@ -42,7 +42,7 @@ claude-local-big() { _claude_ollama local-gpt-oss "$@"; }  # gpt-oss:20b - slowe
 _claude_free_env() {
   CLAUDE_CONFIG_DIR="$HOME/.claude-free" ANTHROPIC_API_KEY= \
   ANTHROPIC_DEFAULT_OPUS_MODEL="$2" ANTHROPIC_DEFAULT_SONNET_MODEL="$2" ANTHROPIC_DEFAULT_FABLE_MODEL="$2" \
-  ANTHROPIC_DEFAULT_HAIKU_MODEL="$3" CLAUDE_CODE_SUBAGENT_MODEL="$2" CLAUDE_CODE_MAX_CONTEXT_TOKENS=120000 \
+  ANTHROPIC_DEFAULT_HAIKU_MODEL="$3" CLAUDE_CODE_SUBAGENT_MODEL="${CLAUDE_FREE_AGENT_MODEL:-$2}" CLAUDE_CODE_MAX_CONTEXT_TOKENS=120000 \
   CLAUDE_CODE_FILE_READ_MAX_OUTPUT_TOKENS=12000 BASH_MAX_OUTPUT_LENGTH=15000 \
   ANTHROPIC_BASE_URL="$1" ANTHROPIC_AUTH_TOKEN="$4" claude --model "$2" "${@:5}"
 }
@@ -52,7 +52,12 @@ claude-free() {
     for i in $(seq 1 30); do curl -s -m 2 -o /dev/null http://127.0.0.1:4000/health/liveliness && break; sleep 2; done
   fi
   _claude_splash free "$@"
-  _claude_free_env http://127.0.0.1:4000 "${CLAUDE_FREE_MODEL:-auto}" "${CLAUDE_FREE_FAST_MODEL:-auto-fast}" "$(cat "$HOME/.claude-free/proxy-key")" "$@"
+  # Token saving: only the tools free models use well (about 43% less sent with every step).
+  # CLAUDE_FREE_TOOLS=all gives back every tool; or set your own comma-separated list.
+  local tools=(--tools "${CLAUDE_FREE_TOOLS:-Bash,Read,Edit,Write,Glob,Grep,Agent}")
+  [ "${CLAUDE_FREE_TOOLS:-}" = all ] && tools=()
+  CLAUDE_FREE_AGENT_MODEL="${CLAUDE_FREE_AGENT_MODEL:-auto-agent}" \
+  _claude_free_env http://127.0.0.1:4000 "${CLAUDE_FREE_MODEL:-auto}" "${CLAUDE_FREE_FAST_MODEL:-auto-fast}" "$(cat "$HOME/.claude-free/proxy-key")" "${tools[@]}" "$@"
 }
 claude-free-direct() {
   _claude_free_env https://openrouter.ai/api "${CLAUDE_FREE_MODEL:-openrouter/free}" "${CLAUDE_FREE_FAST_MODEL:-nvidia/nemotron-3.5-lightning:free}" "$(cat "$HOME/.claude-free/openrouter-key")" "$@"

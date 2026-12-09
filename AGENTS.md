@@ -19,6 +19,16 @@ Explain things simply: the user may not be technical.
 - Ask before running `sudo` yourself. If you cannot run commands, give one command at a time and
   ask the user to paste the output.
 
+## Token saving and continuing (version 2.4)
+
+- `claude-free` passes `--tools Bash,Read,Edit,Write,Glob,Grep,Agent` (override: `CLAUDE_FREE_TOOLS=all` or a list).
+  Sub-agents use the `auto-agent` model group (mid-tier). An `explorer` agent lives in `~/.claude-free/agents/`.
+- The translator removes the `# userEmail` section from requests and logs `cached` prompt tokens in `usage.log`.
+- `/savepoint` (in `~/.claude`, `~/.claude-free`, `~/.claude-local` `commands/`) writes `.claude/PROGRESS.md`.
+  `claude-continue [--local|--pro|--private]` continues from it, or builds `.claude/PROGRESS.auto.md` locally
+  from the newest session transcript for the folder. A `.claude/private` file forces Offline/Pro.
+- `claude-free-map` writes `.claude/PROJECT_MAP.md` and a short pointer block in the project's `CLAUDE.md`.
+
 ## 1. Check the computer
 
 **macOS:** supported directly (macOS 13+, Apple Silicon recommended, admin account). `setup.sh`

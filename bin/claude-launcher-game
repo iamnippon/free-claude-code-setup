@@ -40,7 +40,7 @@ MODES = [
     ("chat",   "5", "💬", "QUICK CHAT",   "Fast offline answers.\nNo file editing.",         "OFFLINE", "purple", False),
     ("usage",  "6", "📊", "ENERGY LEFT",  "How much free usage\nis left today.",             "STATS",   "purple", False),
     ("check",  "7", "📡", "SCAN MODELS",  "Test which free models\nare online right now.",   "STATS",   "purple", False),
-    ("direct", "8", "🧰", "BACKUP FREE",  "Only if Claude Free\nwon't start.",               "RESCUE",  "grey",   True),
+    ("continue", "8", "⏩", "CONTINUE",   "Pro ran out? Carry on\nwhere it stopped.",       "SAVE",    "orange", True),
 ]
 
 CSS = """
@@ -557,12 +557,17 @@ class Launcher(Gtk.ApplicationWindow):
             return self.do_check()
         if mode in ("local", "big"):
             return self.confirm_offline(mode)
+        if mode == "continue":
+            return self.confirm_continue()
         self.launch(mode)
 
     def launch(self, mode):
         cmds = {"free": ("Claude Free", "claude-free"), "pro": ("Claude Pro", "claude"),
                 "local": ("Claude Offline", "claude-local"), "big": ("Claude Offline (big)", "claude-local-big"),
                 "direct": ("Claude Free (backup)", "claude-free-direct"),
+                "cont-free": ("Continue on Claude Free", "claude-continue"),
+                "cont-local": ("Continue Offline", "claude-continue --local"),
+                "cont-pro": ("Continue on Claude Pro", "claude-continue --pro"),
                 "chat": ("Quick offline chat",
                          "echo 'Type your question. Type /bye to quit.'; ollama run qwen3.5:2b --think=false")}
         title, cmd = cmds[mode]
@@ -586,6 +591,26 @@ class Launcher(Gtk.ApplicationWindow):
             text += "\n  ⚠  NOT ENOUGH FREE RAM - close Chrome or other big apps first.\n"
         self.show_screen("📴 OFFLINE MODE", text,
                          [("▶ START", lambda: self.launch(mode), True), ("◀ BACK", lambda: self.back_to_menu(mode), False)])
+
+    def confirm_continue(self):
+        cdir = os.path.join(self.folder, ".claude")
+        prog = os.path.join(cdir, "PROGRESS.md")
+        private = os.path.exists(os.path.join(cdir, "private"))
+        if os.path.exists(prog):
+            age = time.time() - os.path.getmtime(prog)
+            when = f"{int(age // 3600)}h {int(age % 3600 // 60)}m ago" if age >= 3600 else f"{int(age // 60)} min ago"
+            sp = f"  💾 Save point found: .claude/PROGRESS.md  (saved {when})\n"
+        else:
+            sp = "  💾 No save point yet: one will be built from your last session\n     on this computer (no AI used).\n"
+        text = ("\n  Carry on with your work in another mode, for example when\n  Claude Pro has run out of usage.\n\n" + sp +
+                "\n  The AI reads the save point and continues from the next steps.\n"
+                "  Tip: type /savepoint in Claude before you stop, for the best result.\n")
+        if private:
+            text += "\n  🔒 This project is marked PRIVATE: Free is not offered.\n"
+        btns = [] if private else [("⚡ FREE", lambda: self.launch("cont-free"), True)]
+        btns += [("📴 OFFLINE", lambda: self.launch("cont-local"), private), ("👑 PRO", lambda: self.launch("cont-pro"), False),
+                 ("◀ BACK", lambda: self.back_to_menu("continue"), False)]
+        self.show_screen("⏩ CONTINUE", text, btns)
 
     def do_usage(self, details=False):
         self.busy = True

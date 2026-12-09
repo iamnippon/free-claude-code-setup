@@ -214,6 +214,10 @@ def main():
             steps = len(ok)
             label = f"{B}{GRN}✔ QUEST DONE{R0}" if not recent else f"{B}{CYA}⚔ QUEST{R0}"
             quest = f"{label}  {text}  {DIM}· {steps} move{'s' if steps != 1 else ''}{R0}"
+            sent = sum(r.get("in", 0) for r in ok)
+            cached = sum(r.get("cached", 0) for r in ok)
+            if sent and cached:
+                quest += f"  {DIM}·{R0} {GRN}♻ {round(100 * cached / sent)}% cached{R0}"
             fails = [r for r in turn if not r.get("ok")]
             if fails and fails[-1]["_t"] > ok[-1]["_t"]:
                 quest += f"  {YEL}⚠ {NAMES.get(fails[-1]['group'], fails[-1]['group'])} busy · switching player{R0}"

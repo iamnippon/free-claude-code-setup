@@ -144,7 +144,7 @@ Press the <kbd>Super</kbd> (Windows-logo) key, type **Claude Launcher**, and ope
 | 💬 **Quick Chat** | Fast offline answers, no file editing |
 | 📊 **Energy Left** | How much free AI is left, per provider |
 | 📡 **Scan Models** | Which free models are online right now |
-| 🧰 **Backup Free** | Use only if Claude Free won't start |
+| ⏩ **Continue** | Pro ran out? Carry on in Free, Offline or Pro from your last save point ([see below](#when-pro-runs-out)) |
 
 ### Energy Left: how much is left, and when it refills
 
@@ -188,12 +188,27 @@ Inside your project folder:
 | `claude-local` | Offline model on your computer | Free |
 | `claude-free-usage` | Free usage left today (`--details` for more) | — |
 | `claude-free-keys` | Add or change your free keys | — |
+| `claude-continue` | Continue your last work in Claude Free (`--local` Offline, `--pro` Pro) | — |
+| `claude-free-map` | Write a compact project map so any Claude finds files in fewer steps | — |
+| `/savepoint` | *(inside Claude)* Save your progress to `.claude/PROGRESS.md` | — |
 
 **Save your Pro usage:** start with `claude-free`. If it gets stuck on something hard, open a **new** session with `claude` (Pro).
 
 **Privacy:** free providers may learn from what you send. For private or client code, use `claude` (Pro) or `claude-local` (offline).
 
 ---
+
+### When Pro runs out
+
+Claude Pro has usage limits. When you hit one in the middle of a task, you don't have to explain everything again:
+
+1. **Before you stop** (or when Claude warns you're close to the limit), type **`/savepoint`** in Claude. It writes `.claude/PROGRESS.md`: goal, what's done, what's half-done, decisions, next steps, files changed and how to test.
+2. **Continue:** open the launcher → **⏩ CONTINUE** → **FREE**. Or run `claude-continue` in your project folder. The free AI reads the save point and carries on from the next step, updating `PROGRESS.md` as it goes.
+3. **Pro has reset?** `claude-continue --pro`: Pro picks up everything the free AI did in between.
+
+- **Forgot to save?** `claude-continue` builds an automatic save point from your last session **on your computer, with no AI and nothing sent anywhere**: your last requests, the files changed, the last answer and git status.
+- **Private or client code:** run `claude-continue --private` once in that project. From then on it continues **Offline** (or Pro), never on free cloud AIs.
+- **Good to know:** the free AI is not as strong as Pro. It's good at clear next steps, less good at hard design decisions, so a clear save point helps a lot.
 
 ## 5. How much free AI do I get?
 
@@ -209,8 +224,22 @@ About 7M a day is published by the providers; the rest depends on Gemini and Z.a
 
 **Refill times:** Munito, OpenRouter and Cloudflare at midnight UTC · Gemini at midnight US Pacific · Groq every 24 hours.
 
-### How version 2 saves tokens
+### How it saves tokens
 
+Every step Claude takes re-sends its instructions and tool list before your actual work. Version 2.4 measured and cut that fixed load:
+
+| Per step | Before | Now |
+|---|---|---|
+| Tool descriptions | ~8,000 tokens (12 tools) | ~4,300 tokens (7 tools) |
+| Total fixed load | ~12,600 tokens | **~6,900 tokens (about 45% less)** |
+| Re-used from the provider's cache (Munito, from the 2nd step) | 0% | **up to ~97%** |
+
+- **Only the tools free models use well:** Bash, Read, Edit, Write, Glob, Grep and Agent. Tools that never work on free models, like web search, are left out. Need all of them? `CLAUDE_FREE_TOOLS=all claude-free`.
+- **Caching:** a conversation stays on the same AI unless it runs out, so the provider can re-use the repeated start of each request. The HUD shows **♻ % cached** for each reply.
+- **Explorer sub-agent:** for "where is X / how does Y work", Claude can send an *explorer* that reads files in its own separate context and returns only a short summary. All that reading never enters your main conversation.
+- **Sub-agents use a mid-tier model** (Munito GLM first), so the main model's daily quota lasts longer.
+- **Project map:** `claude-free-map` writes a compact map of your project. Claude reads it only when needed, instead of opening files one by one.
+- **Privacy:** your account e-mail, which Claude Code adds to its background context, is removed before any request leaves your computer.
 - Claude keeps up to **120K tokens** of conversation, then summarises the oldest part.
 - File reads are capped at **12K tokens** and command output at **15K characters**.
 - Old tool outputs are shortened and old images replaced by a short note before they are sent again.
@@ -240,6 +269,7 @@ AI coding tools such as Claude Code, Codex, Cursor and Gemini CLI read [`AGENTS.
 | `401` or "invalid key" | Make a new key, then run `claude-free-keys` |
 | Launcher looks like the old grey menu | Install the GTK parts: `sudo apt install python3-gi gir1.2-gtk-4.0` |
 | Offline: "issue with the selected model" | Run `ollama pull qwen3.5:2b` |
+| Claude says it can't use a tool it needs | Free mode loads fewer tools to save tokens. Start it with `CLAUDE_FREE_TOOLS=all claude-free` |
 | Offline is slow | Normal on a laptop: the first reply takes 1–2 minutes. Close Chrome and keep it plugged in |
 | **Mac:** Claude Launcher shows "could not open its window" | Run the install line again in Terminal. Meanwhile use `claude-free` in Terminal |
 | **Mac:** the launcher doesn't open Terminal | System Settings → Privacy & Security → Automation → allow Claude Launcher to control **Terminal** |
@@ -283,6 +313,15 @@ Each command uses its own settings folder (`~/.claude-free`, `~/.claude-local`),
 ---
 
 ## Version history
+
+### Version 2.4: smart token saving and "When Pro runs out"
+- **About 45% less sent with every step:** free mode loads only the tools free models use well (measured: ~12,600 → ~6,900 tokens per step).
+- **Prompt caching measured and shown:** Munito re-uses up to ~97% of each request from its cache; the HUD shows ♻ % cached.
+- **Explorer sub-agent** and a **mid-tier model for sub-agents**, so file-reading stays out of the main conversation and the main quota lasts longer.
+- **`claude-free-map`:** compact project map, read only when needed.
+- **`/savepoint` and `claude-continue`:** save your progress and continue in Free, Offline or Pro, with an automatic save point when you forgot (built locally, no AI). Private projects continue Offline only.
+- Launcher: the **⏩ CONTINUE** tile replaces Backup Free (still available as `claude-free-direct`).
+- Privacy: your account e-mail is no longer sent to free providers.
 
 ### Version 2.3: spooky game intro and game HUD
 - Animated ASCII-art intro: a glowing AI eye opens, looks around and blinks before Claude starts. Crimson for Claude Free, cyan for Offline. Any key skips it; `CLAUDE_FREE_SPLASH=0` turns it off.
