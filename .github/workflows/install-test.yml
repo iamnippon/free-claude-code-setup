@@ -67,7 +67,8 @@ jobs:
           print("readable system folders:", dirs)
           assert "Bash(claude-make:*)" in d["allow"] and "Bash(claude-peek:*)" in d["allow"]
           assert not any(x in dirs for x in ("/usr/local", "/opt/homebrew", "/Applications")), "writable folder added"
-          assert dirs, "no system folders added"
+          # folders are only added where the user cannot write (on CI runners /opt is writable, so none may be added)
+          assert not any(os.access(x, os.W_OK) for x in dirs), "a writable folder was added"
           PY
 
       - name: Launcher toolkit loads
