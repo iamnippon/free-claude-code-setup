@@ -4,10 +4,13 @@ Writes one JSON line per model attempt to ~/.claude-free/usage.log:
 time, model asked for (group), provider, real model, tokens, ok/failed, short error.
 No keys and no message contents are recorded.
 """
+import asyncio
 import datetime as dt
 import json
 import os
 import re
+import shutil
+import subprocess
 import time
 from zoneinfo import ZoneInfo
 
@@ -42,6 +45,8 @@ def _write(kwargs, ok, response_obj=None):
             elif any(x in msg for x in ("PerDay", "per-day", "per day", "1113", "daily_limit", "daily limit", "neurons")):
                 err = err + " daily-limit"
                 _mark_used_up(slo.get("custom_llm_provider") or "", slo.get("model_group") or "")
+        if not ok:
+            _mark_busy(slo.get("model_group") or "", err)
         line = {
             "t": time.strftime("%Y-%m-%dT%H:%M:%S"),
             "group": slo.get("model_group") or "",
@@ -128,8 +133,20 @@ def _mark_used_up(provider, group):
         pass
 
 
+BUSY_SECONDS = 60
+_busy_until = {}            # model group -> time it may be tried again (after "busy"/overloaded/timeout)
+
+
+def _mark_busy(group, err):
+    if group and any(x in err for x in ("503", "529", "502", "504", "408", "Timeout", "ServiceUnavailable", "Overloaded", "429")) \
+            and "daily-limit" not in err:
+        _busy_until[group] = time.time() + BUSY_SECONDS
+
+
 def _available(name, used_up):
     base = name.replace("-quick", "")
+    if _busy_until.get(name, 0) > time.time():
+        return False
     return name not in used_up and base not in used_up and PROVIDER.get(name) not in used_up
 
 
@@ -252,6 +269,100 @@ def _strip_private(messages):
                     part["text"] = _EMAIL_SECTION.sub("", part["text"])
 
 
+# ---------------- text instead of pictures ----------------
+# When the AI reads an image or PDF FILE, Claude Code sends it as pictures. That forces a switch to a
+# vision model, which starts with an empty cache (~7-10K new tokens). If the file holds plenty of text
+# (OCR for images, pdftotext for PDFs), we send that text instead, with a note. The FIRST read of a file
+# gets text; reading the same file again gets the real picture (for layout, photos, charts, designs).
+# Images pasted into the chat are never changed. Off: CLAUDE_FREE_OCR_FIRST=0 in the proxy environment.
+OCR_FIRST = os.environ.get("CLAUDE_FREE_OCR_FIRST", "1") != "0"
+IMG_EXT = (".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".tif", ".tiff")
+MIN_IMAGE_WORDS = 8         # real words found by OCR before an image counts as "mostly text"
+MIN_PDF_TEXT_PER_PAGE = 100
+MAX_TEXT = 40_000
+_text_cache = {}
+
+
+def _tool(name):
+    return shutil.which(name) or next((os.path.join(d, name) for d in ("/opt/homebrew/bin", "/usr/local/bin", "/usr/bin")
+                                       if os.path.exists(os.path.join(d, name))), None)
+
+
+def _file_text(path, pages):
+    """Text of an image (OCR) or PDF, or None if it has too little text. Cached per file version."""
+    try:
+        st = os.stat(path)
+    except OSError:
+        return None
+    key = (path, st.st_mtime, st.st_size, pages)
+    if key in _text_cache:
+        return _text_cache[key]
+    text = None
+    try:
+        if path.lower().endswith(".pdf") and _tool("pdftotext"):
+            args = [_tool("pdftotext"), "-layout"]
+            m = re.fullmatch(r"\s*(\d+)\s*(?:-\s*(\d+))?\s*", str(pages or ""))
+            if m:
+                args += ["-f", m.group(1), "-l", m.group(2) or m.group(1)]
+            out = subprocess.run(args + [path, "-"], capture_output=True, timeout=60).stdout.decode("utf-8", "replace")
+            n = max(1, out.count("\f"))
+            if len(out.strip()) >= MIN_PDF_TEXT_PER_PAGE * n:
+                text = re.sub(r"\n{3,}", "\n\n", out).strip()
+        elif path.lower().endswith(IMG_EXT) and _tool("tesseract"):
+            out = subprocess.run([_tool("tesseract"), path, "-", "--psm", "3"], capture_output=True,
+                                 timeout=60).stdout.decode("utf-8", "replace").strip()
+            words = re.findall(r"[A-Za-z]{3,}", out)
+            visible = len(re.sub(r"\s+", "", out))
+            # enough real words, and mostly words (OCR of a photo gives scattered junk characters)
+            if len(words) >= MIN_IMAGE_WORDS and sum(map(len, words)) >= 0.5 * visible:
+                text = out
+    except Exception:
+        text = None
+    if text and len(text) > MAX_TEXT:
+        text = text[:MAX_TEXT] + f"\n[... {len(text) - MAX_TEXT:,} more characters not shown ...]"
+    if len(_text_cache) > 200:
+        _text_cache.clear()
+    _text_cache[key] = text
+    return text
+
+
+def _picture_reads(messages):
+    """tool_result blocks holding pictures from the FIRST Read of an image/PDF file, with (path, pages)."""
+    if not OCR_FIRST or not isinstance(messages, list):
+        return []
+    first, seen = {}, set()
+    for m in messages:
+        if isinstance(m, dict) and m.get("role") == "assistant" and isinstance(m.get("content"), list):
+            for b in m["content"]:
+                if isinstance(b, dict) and b.get("type") == "tool_use" and b.get("name") == "Read":
+                    inp = b.get("input") or {}
+                    p = inp.get("file_path") or ""
+                    if p.lower().endswith(IMG_EXT + (".pdf",)) and p not in seen:
+                        seen.add(p)
+                        first[b.get("id")] = (p, inp.get("pages"))
+    jobs = []
+    for m in messages:
+        if isinstance(m, dict) and m.get("role") == "user" and isinstance(m.get("content"), list):
+            for b in m["content"]:
+                if (isinstance(b, dict) and b.get("type") == "tool_result" and b.get("tool_use_id") in first
+                        and isinstance(b.get("content"), list) and any(isinstance(x, dict) and x.get("type") == "image" for x in b["content"])):
+                    jobs.append((b, *first[b["tool_use_id"]]))
+    return jobs
+
+
+async def _text_instead_of_pictures(messages):
+    for block, path, pages in _picture_reads(messages):
+        text = await asyncio.to_thread(_file_text, path, pages)
+        if not text:
+            continue
+        what = "PDF" if path.lower().endswith(".pdf") else "image"
+        how = "its text (extracted)" if what == "PDF" else "the text in it (OCR, may have small errors)"
+        block["content"] = [{"type": "text", "text":
+            f"[To save tokens, the claude-free translator sent {how} instead of the {what} as pictures.]\n{text}\n"
+            f"[If you need to SEE the {what} (layout, photo, chart, design), Read the same file again: "
+            f"the second read sends the real pictures.]"}]
+
+
 class UsageLogger(CustomLogger):
     async def async_pre_call_hook(self, user_api_key_dict, cache, data, call_type):
         try:
@@ -259,6 +370,8 @@ class UsageLogger(CustomLogger):
                 if k in data:
                     _strip_cache_control(data[k])
             _strip_private(data.get("messages"))
+            if not _is_safety_check(data):
+                await _text_instead_of_pictures(data.get("messages"))
             if data.get("model") in ("auto", "auto-fast", "auto-agent"):
                 _trim_history(data.get("messages"))
                 data["model"] = _choose(data)

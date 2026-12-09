@@ -52,7 +52,7 @@ model_list:
 
   # --- Munito AI (free ~2M tokens/day per model, resets midnight UTC) ---
   - model_name: munito-deepseek
-    litellm_params: {model: "hosted_vllm/deepseek-ai/deepseek-v4.1-flash-1017", api_base: "https://api.munito.ai/inference/v1", api_key: os.environ/MUNITO_API_KEY, timeout: 180}
+    litellm_params: {model: "hosted_vllm/deepseek-ai/deepseek-v4.1-flash-1017", api_base: "https://api.munito.ai/inference/v1", api_key: os.environ/MUNITO_API_KEY, timeout: 180, stream_timeout: 45}
   - model_name: munito-deepseek-v4
     litellm_params: {model: "hosted_vllm/deepseek-ai/deepseek-v4-flash", api_base: "https://api.munito.ai/inference/v1", api_key: os.environ/MUNITO_API_KEY, timeout: 180}
   - model_name: munito-glm
@@ -71,7 +71,7 @@ litellm_settings:
   callbacks: usage_logger.usage_logger_instance   # writes ~/.claude-free/usage.log
   drop_params: true          # ignore Claude-only options other providers don't support
   telemetry: false
-  num_retries: 1
+  num_retries: 0             # a busy model is not retried: go straight to the next one (fallbacks)
   request_timeout: 300
 
 router_settings:

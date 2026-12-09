@@ -241,6 +241,8 @@ Every step Claude takes re-sends its instructions and tool list before your actu
 - **Sub-agents use a mid-tier model** (Munito GLM first), so the main model's daily quota lasts longer.
 - **Auto mode's safety check is cheaper.** In auto permission mode, Claude Code asks the AI "is this command safe?" before running it, and each check sends ~30,000 tokens. Read-only commands such as `pdfinfo`, `file`, `wc`, `git log` and `git diff` are pre-allowed, so they skip the check. Any other check goes to a mid-tier model, not your main one, and the HUD doesn't count it as a move. Your own allow rules in `~/.claude-free/settings.json` are kept.
 - **Files are read in their cheapest form.** `claude-peek` turns any file into text before the AI reads it: PDF, Word, Excel, PowerPoint, OpenDocument, HTML, CSV and EPUB become plain text, images give their text (OCR), and big code files give an outline with line numbers, so only the needed lines are read. The free AI is told to use it first. That keeps the conversation on the main model with its cache, instead of switching to a vision model for page pictures. A 3-page PDF is about 2,300 tokens as text, and an 800-line code file's outline is about 4% of the file.
+- **Text instead of pictures, automatically.** Even when the AI reads an image or PDF file directly, the translator checks it first. If it's mostly text (OCR for images, the text layer for PDFs), it sends the text instead of the pictures, so the task stays on the same AI with its cache. Measured on a screenshot: 7,488 → 277 new tokens. If the AI needs to *see* it (layout, photo, chart, design), it reads the file again and gets the real picture. Images you paste into the chat are never changed. Turn it off with `CLAUDE_FREE_OCR_FIRST=0` in the translator's environment.
+- **Busy AIs are skipped at once.** When a provider says it's busy, the translator moves to the next AI straight away and skips the busy one for a minute, instead of retrying and waiting.
 - **Project map:** `claude-free-map` writes a compact map of your project. Claude reads it only when needed, instead of opening files one by one.
 - **Privacy:** your account e-mail, which Claude Code adds to its background context, is removed before any request leaves your computer.
 - Claude keeps up to **120K tokens** of conversation, then summarises the oldest part.
@@ -327,6 +329,8 @@ Each command uses its own settings folder (`~/.claude-free`, `~/.claude-local`),
 - Launcher: the **⏩ CONTINUE** tile replaces Backup Free (still available as `claude-free-direct`).
 - Privacy: your account e-mail is no longer sent to free providers.
 - **`claude-peek`**: documents, spreadsheets, slides, images (OCR) and big code files are read as text or an outline, not as page pictures or whole files. The installer adds `poppler-utils`, `tesseract-ocr` and `catdoc` for it.
+- Text-heavy images and PDFs read by the AI are sent as text, not pictures (first read; a second read gets the picture).
+- A busy provider is skipped for a minute instead of retried (saved up to a minute of waiting per step).
 - Background jobs (titles, summaries) no longer try Groq first; it rejected them.
 - Auto mode's safety check: read-only commands skip it, the rest use a mid-tier model (a real PDF task went from ~64K to ~32K tokens).
 
