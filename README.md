@@ -2,7 +2,7 @@
 
 Use **Claude Code** (the AI coding assistant) with **free AI models**, or completely **offline**, from a friendly **game-style launcher**. Your **Claude Pro** login stays separate, so you can save Pro for important work.
 
-![Claude Launcher](docs/screenshots/launcher-menu.png)
+![Demo: pick a mode, check energy, scan models, and watch the HUD switch AIs](docs/demo.gif)
 
 **What's new in version 2**
 - 🧠 **One AI that picks the model for you.** Six free providers: Munito, Google Gemini, Z.ai, NVIDIA (via OpenRouter), Cloudflare and Groq. When one runs out, the next takes over by itself.
