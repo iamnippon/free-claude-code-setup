@@ -326,18 +326,32 @@ def _file_text(path, pages):
     return text
 
 
+def _paths_in(cmd):
+    """File paths in a shell command (handles quotes; relative paths are kept as written)."""
+    try:
+        import shlex
+        return [w for w in shlex.split(cmd) if "." in w]
+    except ValueError:
+        return re.findall(r"\S+", cmd)
+
+
 def _picture_reads(messages):
     """tool_result blocks holding pictures from the FIRST Read of an image/PDF file, with (path, pages)."""
     if not OCR_FIRST or not isinstance(messages, list):
         return []
-    first, seen = {}, set()
+    first, seen, peeked = {}, set(), set()
     for m in messages:
         if isinstance(m, dict) and m.get("role") == "assistant" and isinstance(m.get("content"), list):
             for b in m["content"]:
+                if isinstance(b, dict) and b.get("type") == "tool_use" and b.get("name") == "Bash":
+                    # claude-peek already gave the AI this file's text: a later Read means it wants the picture
+                    cmd = str((b.get("input") or {}).get("command", ""))
+                    if "claude-peek" in cmd:
+                        peeked.update(os.path.basename(p) for p in _paths_in(cmd) if p.lower().endswith(IMG_EXT + (".pdf",)))
                 if isinstance(b, dict) and b.get("type") == "tool_use" and b.get("name") == "Read":
                     inp = b.get("input") or {}
                     p = inp.get("file_path") or ""
-                    if p.lower().endswith(IMG_EXT + (".pdf",)) and p not in seen:
+                    if p.lower().endswith(IMG_EXT + (".pdf",)) and p not in seen and os.path.basename(p) not in peeked:
                         seen.add(p)
                         first[b.get("id")] = (p, inp.get("pages"))
     jobs = []

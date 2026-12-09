@@ -35,7 +35,7 @@ Explain things simply: the user may not be technical.
   `~/.claude-local/CLAUDE.md` tells the model to use it first (`config/reading-tips.md`; your own text is kept).
 - Text instead of pictures: on the FIRST `Read` of an image/PDF file, `usage_logger.py` replaces the picture
   tool_result with OCR (tesseract) / pdftotext text when the file has enough text; later reads of the same file pass
-  the picture through. Pasted chat images are untouched. Disable with `CLAUDE_FREE_OCR_FIRST=0` (proxy env).
+  the picture through, and so does the first read of a file the model already ran `claude-peek` on. Pasted chat images are untouched. Disable with `CLAUDE_FREE_OCR_FIRST=0` (proxy env).
 - Busy handling: `num_retries: 0`; a group that fails with 503/429/408/timeout is skipped by `auto` for 60 s.
 - `claude-free-map` writes `.claude/PROJECT_MAP.md` and a short pointer block in the project's `CLAUDE.md`.
 
