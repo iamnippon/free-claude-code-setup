@@ -3,8 +3,10 @@
 
 Claude Code runs this after each message (only in claude-free, via
 ~/.claude-free/settings.json). It reads the translator's usage log, so it
-costs no requests. Output example:
-  This reply: Munito DeepSeek 80% · Google Gemini 20% (5 steps) · Munito 1.8M left today
+costs no requests. Shows a 3-line game HUD:
+  quest  - what is happening now, and which AIs wrote this reply (share of its text)
+  party  - your free AI team, energy left for each, the one writing now marked with ▶
+  player - level and XP (from all your moves), moves today, day streak, next refill
 Share = how much of the reply's text each model wrote (output tokens).
 One reply can have several steps (read file, edit, run...), and a busy model
 is replaced by another one mid-reply, so a reply can have more than one author.
@@ -89,29 +91,116 @@ def turn_start(transcript):
     return last, newest
 
 
+# --- game HUD -------------------------------------------------------------------
+B, R0 = "\033[1m", "\033[0m"
+GRN, YEL, RED, MAG, CYA, WHT, DIM = "\033[32m", "\033[33m", "\033[31m", "\033[35m", "\033[36m", "\033[37m", "\033[2m"
+USED_UP = os.path.expanduser("~/.claude-free/used-up.json")
+PARTY = [   # (icon, short name, groups that belong to it)
+    ("🧠", "Munito", ("munito-deepseek", "munito-glm", "munito-deepseek-v4", "munito-qwen")),
+    ("👁", "Gemini", ("gemini-lite", "vision-gemini", "gemini-flash", "gemma")),
+    ("⚡", "Z.ai", ("glm-flash", "glm-flash-quick", "glm-flash-old")),
+    ("🐉", "NVIDIA", ("nemotron-ultra", "nemotron-fast", "openrouter-free")),
+    ("🌩", "Cloud", ("cf-oss-120b", "cf-glm-flash")),
+]
+
+
+def is_main(r):
+    """A real Claude Code step (not a background job, launcher scan or offline model)."""
+    g = r.get("group", "")
+    return g not in BACKGROUND and not g.startswith("local-") and r.get("in", 0) >= 1000
+
+
+def bar(frac, n=5):
+    frac = max(0.0, min(1.0, frac))
+    col = GRN if frac >= 0.5 else YEL if frac >= 0.2 else RED
+    k = round(frac * n)
+    return f"{col}{'█' * k}{DIM}{'░' * (n - k)}{R0}"
+
+
+def party_line(rows, active):
+    now = dt.datetime.now().astimezone()
+    utc_day = dt.datetime.now(dt.timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
+    try:
+        from zoneinfo import ZoneInfo
+        pac = dt.datetime.now(ZoneInfo("America/Los_Angeles")).replace(hour=0, minute=0, second=0, microsecond=0)
+    except Exception:
+        pac = utc_day
+    try:
+        used = {k: v for k, v in json.load(open(USED_UP)).items() if v > now.timestamp()}
+    except Exception:
+        used = {}
+    ok = [r for r in rows if r.get("ok")]
+
+    def count(groups, since):
+        return sum(1 for r in ok if r.get("group") in groups and r["_t"] >= since)
+
+    munito_left = 0
+    for g in ("munito-deepseek", "munito-glm", "munito-deepseek-v4"):
+        if g not in used:
+            spent = sum(r.get("in", 0) + r.get("out", 0) for r in ok if r.get("group") == g and r["_t"] >= utc_day)
+            munito_left += max(2_000_000 - spent, 0)
+    fracs = {
+        "Munito": munito_left / 6_000_000,
+        "Gemini": 0.0 if "gemini-lite" in used else 1 - count(PARTY[1][2], pac) / 1000,
+        "Z.ai": 0.0 if "glm-flash" in used else 1.0,
+        "NVIDIA": 0.0 if "openrouter" in used else 1 - count(PARTY[3][2], utc_day) / 50,
+        "Cloud": 0.0 if "cloudflare" in used else 1 - count(PARTY[4][2], utc_day) / 25,
+    }
+    out = []
+    for icon, name, groups in PARTY:
+        f = fracs[name]
+        if name == active:
+            tag = f"{B}{YEL}▶{icon} {name}{R0}"
+        else:
+            tag = f"{WHT}{icon} {name}{R0}"
+        out.append(f"{tag} {bar(f) if f > 0 else RED + B + '✖ KO' + R0}")
+    return f"{B}{MAG}👾 PARTY{R0}  " + "  ".join(out), munito_left
+
+
+def player_line(rows):
+    days = {}
+    for r in rows:
+        if r.get("ok") and is_main(r):
+            d = r["_t"].date()
+            days[d] = days.get(d, 0) + 1
+    total = sum(days.values())
+    today = dt.date.today()
+    level = int((total / 8) ** 0.5) + 1
+    lo, hi = 8 * (level - 1) ** 2, 8 * level ** 2
+    xp = (total - lo) / max(hi - lo, 1)
+    streak, d = 0, today if today in days else today - dt.timedelta(days=1)
+    while d in days:
+        streak += 1
+        d -= dt.timedelta(days=1)
+    k = round(xp * 10)
+    nxt = dt.datetime.now(dt.timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0) + dt.timedelta(days=1)
+    mins = int((nxt - dt.datetime.now(dt.timezone.utc)).total_seconds() // 60)
+    return (f"{B}{YEL}🏆 LVL {level}{R0} {CYA}{'█' * k}{DIM}{'░' * (10 - k)}{R0} {DIM}XP{R0}"
+            f"  {DIM}·{R0}  ⚔ {B}{days.get(today, 0)}{R0} moves today"
+            f"  {DIM}·{R0}  🔥 {B}{streak}{R0}-day streak"
+            f"  {DIM}·{R0}  {DIM}↻ energy refills in {mins // 60}h {mins % 60:02d}m{R0}")
+
+
 def main():
     try:
         info = json.loads(sys.stdin.read() or "{}")
     except Exception:
         info = {}
-    rows = tail(LOG)
-    # real Claude Code steps are >1,000 tokens; tiny ones are launcher scans / tests
-    main_rows = [r for r in rows if r.get("group") not in BACKGROUND and not r.get("group", "").startswith("local-") and (r.get("in", 0) >= 1000 or not r.get("ok"))]
+    rows = tail(LOG, 10**9)                      # whole log: small, and needed for level/streak
+    main_rows = [r for r in rows if r.get("group") not in BACKGROUND and not r.get("group", "").startswith("local-")
+                 and (r.get("in", 0) >= 1000 or not r.get("ok"))]
     start, newest = turn_start(info.get("transcript_path") or "")
-    # ANSI colours: the terminal's neon palette turns these into game colours
-    B, R0 = "\033[1m", "\033[0m"
-    GRN, YEL, RED, MAG, CYA, DIM = "\033[32m", "\033[33m", "\033[31m", "\033[35m", "\033[36m", "\033[2m"
-    parts = []
+    active = None
     if start is None:
-        parts.append(f"{B}{YEL}🎮 PRESS START{R0} {DIM}· type your first quest{R0}")
+        quest = f"{B}{YEL}🎮 PRESS START{R0}  {DIM}·{R0}  type your first quest below  {DIM}· 6 free AIs standing by{R0}"
     else:
-        # log times have 1-second precision: allow 1 s of slack
         end = (newest or start) + dt.timedelta(seconds=5)
         recent = dt.datetime.now().astimezone() - end < dt.timedelta(seconds=30)   # reply still running
         turn = [r for r in main_rows if r["_t"] >= start - dt.timedelta(seconds=1) and (recent or r["_t"] <= end)]
         ok = [r for r in turn if r.get("ok")]
         if not ok:
-            parts.append(f"{CYA}⚔ QUEST IN PROGRESS…{R0}" if not turn else f"{YEL}⚠ first model busy · switching player…{R0}")
+            quest = (f"{B}{CYA}⚔ QUEST IN PROGRESS…{R0}  {DIM}summoning a free AI{R0}" if not turn
+                     else f"{B}{YEL}⚠ first AI busy{R0}  {DIM}· switching player…{R0}")
         else:
             share = {}
             for r in ok:
@@ -119,29 +208,22 @@ def main():
                 share[name] = share.get(name, 0) + max(r.get("out", 0), 1)
             total = sum(share.values())
             authors = sorted(share.items(), key=lambda kv: -kv[1])
-            text = f"{DIM}+{R0} ".join(f"{B}{CYA}{n}{R0} {MAG}{round(100 * v / total)}%{R0} " for n, v in authors[:3]).strip()
+            text = f" {DIM}+{R0} ".join(f"{B}{CYA}{n}{R0} {MAG}{round(100 * v / total)}%{R0}" for n, v in authors[:3])
             if len(authors) > 3:
                 text += f" {DIM}+{len(authors) - 3} more{R0}"
             steps = len(ok)
-            parts.append(f"⚔ {text} {DIM}· {steps} move{'s' if steps != 1 else ''}{R0}")
+            label = f"{B}{GRN}✔ QUEST DONE{R0}" if not recent else f"{B}{CYA}⚔ QUEST{R0}"
+            quest = f"{label}  {text}  {DIM}· {steps} move{'s' if steps != 1 else ''}{R0}"
             fails = [r for r in turn if not r.get("ok")]
             if fails and fails[-1]["_t"] > ok[-1]["_t"]:
-                parts.append(f"{YEL}⚠ {NAMES.get(fails[-1]['group'], fails[-1]['group'])} busy · switching player{R0}")
-
-    # Munito: tokens left today across its 3 coding models (2M each; resets midnight UTC)
-    day = dt.datetime.now(dt.timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
-    src = tail(LOG, 10**9) if len(rows) >= 300 else rows
-    left = 0
-    for g in ("munito-deepseek", "munito-glm", "munito-deepseek-v4"):
-        used = sum(r.get("in", 0) + r.get("out", 0) for r in src
-                   if r.get("ok") and r.get("group") == g and r["_t"] >= day)
-        left += max(2_000_000 - used, 0)
-    frac = left / 6_000_000
-    col = GRN if frac >= 0.5 else YEL if frac >= 0.2 else RED
-    filled = round(frac * 10)
-    bar = f"{col}{'█' * filled}{DIM}{'░' * (10 - filled)}{R0}"
-    parts.append(f"{B}{col}⚡ ENERGY{R0} {bar} {col}{left / 1e6:.1f}M{R0}")
-    print(f"  {DIM}│{R0}  ".join(parts))
+                quest += f"  {YEL}⚠ {NAMES.get(fails[-1]['group'], fails[-1]['group'])} busy · switching player{R0}"
+            if recent:
+                last = ok[-1]["group"]
+                active = next((name for _, name, groups in PARTY if last in groups), None)
+    party, munito_left = party_line(rows, active)
+    print(quest)
+    print(party)
+    print(player_line(rows))
 
 
 main()

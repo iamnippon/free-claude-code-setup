@@ -164,17 +164,16 @@ Every start begins with a short animated intro: a glowing AI eye made of charact
 
 ![Animated ASCII eye intro](docs/screenshots/splash.png)
 
-Claude opens in a dark **Claude Game** terminal (your normal terminal profile is not changed). The bar at the bottom is your **HUD**:
+Claude opens in a dark **Claude Game** terminal (your normal terminal profile is not changed). The 3 lines at the bottom are your game **HUD**:
 
-![Claude Free in the game terminal](docs/screenshots/terminal.png)
+![The 3-line game HUD](docs/screenshots/hud.png)
 
-| HUD shows | Meaning |
+| HUD line | What it shows |
 |---|---|
-| 🎮 **PRESS START** | Waiting for your first message |
-| ⚔ **Munito DeepSeek 82% + Google Gemini 18%** | Which AIs wrote this reply, and how much each |
-| **7 moves** | Steps Claude took for this reply |
+| 🎮 **PRESS START** / ⚔ **QUEST** / ✔ **QUEST DONE** | What's happening now, and which AIs wrote this reply, e.g. *Munito DeepSeek 82% + Gemini 18% · 7 moves* |
 | ⚠ **… busy · switching player** | One AI is busy; the next one is taking over |
-| ⚡ **ENERGY ███████░░░ 4.1M** | Munito tokens left today (green → yellow → red) |
+| 👾 **PARTY** | Your free AI team with an energy bar each (green → yellow → red, ✖ KO = used up today). The one writing right now is marked **▶** |
+| 🏆 **LVL** · ⚔ **moves today** · 🔥 **streak** | Your level and XP grow with every move Claude makes; the streak counts days in a row you've used it; ↻ shows when energy refills |
 
 While it works, Claude says things like *Summoning…*, *Opening the third eye…*, *Raising dead code…* or *Fighting the boss…*
 
@@ -285,8 +284,9 @@ Each command uses its own settings folder (`~/.claude-free`, `~/.claude-local`),
 
 ## Version history
 
-### Version 2.3: spooky game intro
+### Version 2.3: spooky game intro and game HUD
 - Animated ASCII-art intro: a glowing AI eye opens, looks around and blinks before Claude starts. Crimson for Claude Free, cyan for Offline. Any key skips it; `CLAUDE_FREE_SPLASH=0` turns it off.
+- New 3-line game HUD: quest status, your AI **party** with energy bars (the one writing now is marked ▶), and a **player** line with level, XP, moves today, day streak and refill countdown.
 - Darker, spookier terminal colours and new "thinking" words (*Summoning…*, *Opening the third eye…*, *Raising dead code…*).
 
 ### Version 2.2: macOS support
