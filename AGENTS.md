@@ -21,6 +21,15 @@ Explain things simply: the user may not be technical.
 
 ## 1. Check the computer
 
+**Windows:** not supported natively. It runs inside WSL (Ubuntu) on Windows 11 or Windows 10 21H2+
+(64-bit, virtualization enabled, not in S mode). Have the user run `wsl --install -d Ubuntu` in an
+admin PowerShell, restart, then do everything below inside the Ubuntu window. `install.sh` detects
+WSL (`/proc/version` contains "microsoft"); if systemd is off it adds `systemd=true` under `[boot]`
+in `/etc/wsl.conf` and asks the user to run `wsl --shutdown` and re-run the install line. Projects
+should live in the Ubuntu home folder (not `/mnt/c`) for speed. If the launcher window does not
+open, run `wsl --update` in PowerShell. WSL gets about half of the PC's RAM by default.
+
+
 Minimum: Ubuntu 24.04+/Debian 13+ 64-bit, 4 GB RAM, 3 GB free disk, internet, one free key.
 Offline mode: 8 GB RAM (about 4 GB free) and +3 GB disk; the big model needs 24 GB RAM and +13 GB disk.
 

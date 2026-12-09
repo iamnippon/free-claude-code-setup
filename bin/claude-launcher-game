@@ -7,6 +7,8 @@ Same actions as the classic launcher (~/.local/bin/claude-launcher-classic).
 """
 import json
 import os
+import shlex
+import shutil
 import re
 import subprocess
 import threading
@@ -223,9 +225,15 @@ def parse_energy(text):
 def open_terminal(folder, title, cmd):
     # bash -i loads ~/.bashrc so claude-free / claude-local exist; window stays open afterwards.
     full = f"{cmd}; echo; echo '[{title} finished - you can type commands here or close this window]'; exec bash"
-    subprocess.Popen(["gnome-terminal", "--profile=Claude Game", f"--title=🎮 {title}", f"--working-directory={folder}",
-                      "--", "bash", "-ic", full],
-                     start_new_session=True)
+    if shutil.which("gnome-terminal"):
+        args = ["gnome-terminal", "--profile=Claude Game", f"--title=🎮 {title}", f"--working-directory={folder}",
+                "--", "bash", "-ic", full]
+    elif shutil.which("wt.exe"):   # Windows (WSL) without gnome-terminal: use Windows Terminal
+        args = ["wt.exe", "--title", title, "wsl.exe", "-d", os.environ.get("WSL_DISTRO_NAME", "Ubuntu"),
+                "--cd", folder, "bash", "-ic", full]
+    else:
+        args = ["x-terminal-emulator", "-e", "bash", "-ic", f"cd {shlex.quote(folder)}; {full}"]
+    subprocess.Popen(args, start_new_session=True)
 
 
 class Launcher(Gtk.ApplicationWindow):

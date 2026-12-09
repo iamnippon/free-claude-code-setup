@@ -2,6 +2,8 @@
 
 Use **Claude Code** (the AI coding assistant) with **free AI models**, or completely **offline**, from a friendly **game-style launcher**. Your **Claude Pro** login stays separate, so you can save Pro for important work.
 
+🐧 Made for **Linux**. 🪟 Also runs on **Windows 10/11** through WSL ([see below](#windows-users)). 🍎 Not on macOS yet.
+
 ![Demo: pick a mode, check energy, scan models, and watch the HUD switch AIs](docs/demo.gif)
 
 **What's new in version 2**
@@ -27,6 +29,33 @@ Use **Claude Code** (the AI coding assistant) with **free AI models**, or comple
 | **Accounts** | At least one free key (see below) | none | none |
 
 The launcher and game terminal work on the normal Ubuntu (GNOME) desktop. On other desktops, use the commands in a terminal.
+
+### Windows users
+
+> **This is not a native Windows app (yet).** It runs inside **WSL**, Microsoft's free, built-in way to run Ubuntu on Windows. Everything works the same as on Linux, including the launcher and game terminal, which open as normal windows. A native Windows version may come later.
+
+**What you need:**
+
+| | Requirement | How to check |
+|---|---|---|
+| **Windows** | **Windows 11**, or **Windows 10 version 21H2 or newer**, 64-bit | Press <kbd>Win</kbd>+<kbd>R</kbd>, type `winver`, press Enter |
+| **Virtualization** | Must be **Enabled** | Task Manager → Performance → CPU → "Virtualization". If it says Disabled, switch it on in your PC's BIOS settings |
+| **Memory (RAM)** | **8 GB** for free mode, **16 GB** for offline mode | Settings → System → About |
+| **S mode** | Must be **off** | Settings → System → Activation. Leaving S mode is free |
+
+Not supported: Windows 7, 8 and 8.1, 32-bit Windows, and computers where your school or office blocks WSL. Windows on ARM (e.g. Snapdragon laptops) is untested.
+
+**Install on Windows (one extra step):**
+
+1. Right-click the **Start** button → **Terminal (Admin)** or **PowerShell (Admin)**, then run:
+   ```powershell
+   wsl --install -d Ubuntu
+   ```
+2. **Restart** your computer. Ubuntu opens by itself; choose a username and password (they're only for Ubuntu).
+3. In the **Ubuntu** window, follow [3. Install](#3-install-about-10-minutes) below, same as Linux.
+   - The first time, the installer may ask you to restart WSL: close Ubuntu, run `wsl --shutdown` in PowerShell, open **Ubuntu** from the Start menu, and run the install line again.
+
+**Using it on Windows:** open **Ubuntu** from the Start menu, then type `claude-launcher` (it may also appear in the Start menu as *Claude Launcher*). Keep your projects inside Ubuntu, e.g. `~/projects`, not on `C:`, because it's much faster.
 
 ---
 
@@ -184,6 +213,8 @@ AI coding tools such as Claude Code, Codex, Cursor and Gemini CLI read [`AGENTS.
 | Launcher looks like the old grey menu | Install the GTK parts: `sudo apt install python3-gi gir1.2-gtk-4.0` |
 | Offline: "issue with the selected model" | Run `ollama pull qwen3.5:2b` |
 | Offline is slow | Normal on a laptop: the first reply takes 1–2 minutes. Close Chrome and keep it plugged in |
+| **Windows:** `wsl --install` fails or says virtualization is off | Switch on virtualization in the BIOS (often called *Intel VT-x*, *SVM* or *AMD-V*), restart, try again |
+| **Windows:** launcher window doesn't open | Update WSL: run `wsl --update` in PowerShell, then `wsl --shutdown`, and open Ubuntu again |
 
 More problems and fixes: [AGENTS.md](AGENTS.md#troubleshooting).
 
@@ -221,6 +252,10 @@ Each command uses its own settings folder (`~/.claude-free`, `~/.claude-local`),
 ---
 
 ## Version history
+
+### Version 2.1: Windows support (through WSL)
+- Runs on **Windows 10/11** through WSL, with the same single install line. The installer notices WSL and switches on what it needs.
+- Clear Windows requirements and install steps in this README. Not a native Windows app yet.
 
 ### Version 2 (December 2026): smarter, cheaper, game-style
 - **One AI for everything:** `claude-free` now picks the model for each request (coding, images, long chats, small jobs). No more choosing models by hand.

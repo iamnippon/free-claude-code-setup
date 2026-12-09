@@ -24,11 +24,32 @@ ask_yes() {  # question, default (y/n)
   a="${a:-$def}"; [[ "$a" =~ ^[Yy] ]]
 }
 
+# Windows (WSL): same install, plus a check that background services (systemd) are on.
+IS_WSL=0; grep -qi microsoft /proc/version 2>/dev/null && IS_WSL=1
+if [[ "$IS_WSL" == 1 && "$TEST" != 1 && "$(ps -p 1 -o comm= 2>/dev/null)" != systemd ]]; then
+  say "One-time Windows (WSL) step"
+  echo "Claude Free needs WSL's background services (systemd). Switching them on (needs your password) ..."
+  if ! grep -q '^systemd=true' /etc/wsl.conf 2>/dev/null; then
+    printf '\n[boot]\nsystemd=true\n' | sudo tee -a /etc/wsl.conf >/dev/null
+  fi
+  echo
+  echo "Done. Now:"
+  echo "  1. Close this Ubuntu window."
+  echo "  2. Open PowerShell and run:   wsl --shutdown"
+  echo "  3. Open Ubuntu again and run the same install line again."
+  exit 0
+fi
+
 # ---------------------------------------------------------------- 1. system packages
 if [[ "$TEST" != 1 ]]; then
   say "Checking system packages"
   PKGS=(curl git python3-venv python3-pip zenity python3-gi gir1.2-gtk-4.0)
   command -v gnome-shell >/dev/null && PKGS+=(gnome-terminal)
+  if [[ "$IS_WSL" == 1 ]]; then   # windows open on the Windows desktop through WSLg
+    for p in gnome-terminal dbus-x11 fonts-ubuntu fonts-noto-color-emoji; do
+      apt-cache show "$p" >/dev/null 2>&1 && PKGS+=("$p")
+    done
+  fi
   MISSING=()
   for p in "${PKGS[@]}"; do dpkg -s "$p" >/dev/null 2>&1 || MISSING+=("$p"); done
   if ((${#MISSING[@]})); then
@@ -235,3 +256,8 @@ say "Done!"
 echo "Open a NEW terminal, go to a project folder and run:   claude-free"
 echo "Or open the app menu and start  Claude Launcher  (game-style: arrows + Enter, 1-8, F = project)."
 echo "Your normal  claude  (Pro) login is unchanged."
+if [[ "$IS_WSL" == 1 ]]; then
+  echo
+  echo "Windows tip: keep your projects inside Ubuntu (e.g. ~/projects), not on C:, for speed."
+  echo "Start the launcher by typing  claude-launcher  in Ubuntu (it may also appear in the Start menu)."
+fi
