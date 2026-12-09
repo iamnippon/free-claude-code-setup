@@ -8,4 +8,17 @@
 # Commands (auto mode checks each unknown command, ~30K tokens)
 - To look around, use simple commands, alone or joined with `&&`, `;` or `|`: `ls`, `cat`, `grep`, `which` (not `command -v`), `fc-list`, `tool --version`. These run at once.
 - Avoid `for`/`while` loops and `python -c` just to inspect things: each one needs a slow safety check. Use one plain command with several arguments instead.
+
+# Making documents (PDF, Word, PowerPoint, Excel, ...)
+- Write the content as ONE Markdown file (or HTML with its own <style> for a special design), then run
+  `claude-make source.md output.pdf` (also .docx .pptx .xlsx .odt .odp .ods .html .png). It runs at once and reports
+  pages/slides, so you can adjust the length. Do not inspect fonts or installed tools first: claude-make handles that.
+- Markdown: `\pagebreak` starts a new page. Slides: one `#`/`##` heading per slide, bullets, a `Notes:` line.
+  Excel: a .csv file, or Markdown tables (one sheet each).
+- Content first; add pictures or decoration only if asked, after the document exists.
+
+# Writing code and other big files
+- Change existing files with Edit, not by rewriting the whole file.
+- Write a big new file in parts (about 150 lines per Write/Edit), so a failed reply loses little.
+- If a reply failed, check what is already on disk and continue from there.
 <!-- claude-free:reading-tips:end -->

@@ -111,6 +111,10 @@ if [[ "$TEST" != 1 ]]; then
     echo "Downloading LiteLLM (a few minutes) ..."
   }
   "$PROXY_DIR/venv/bin/pip" install -q -r "$REPO_DIR/proxy/requirements.txt"
+  # document tools for claude-make (Word, PowerPoint, Excel, Markdown), in their own small venv
+  TOOLS_VENV="$HOME/.local/share/claude-free-tools/venv"
+  [[ -x "$TOOLS_VENV/bin/python" ]] || "$PY" -m venv "$TOOLS_VENV"
+  "$TOOLS_VENV/bin/pip" install -q --disable-pip-version-check markdown python-docx python-pptx openpyxl
 fi
 
 # ---------------------------------------------------------------- 4. keys (your own, free)
@@ -161,7 +165,8 @@ mkdir -p "$BIN" "$HOME/.config/claude-free" "$HOME/.local/share/applications" "$
 install -m 755 "$REPO_DIR"/bin/claude-launcher "$REPO_DIR"/bin/claude-launcher-game "$REPO_DIR"/bin/claude-launcher-classic \
   "$REPO_DIR"/bin/claude-free-usage "$REPO_DIR"/bin/claude-free-statusline "$REPO_DIR"/bin/claude-free-keys \
   "$REPO_DIR"/bin/claude-free-service "$REPO_DIR"/bin/claude-free-splash \
-  "$REPO_DIR"/bin/claude-free-map "$REPO_DIR"/bin/claude-continue "$REPO_DIR"/bin/claude-peek "$BIN/"
+  "$REPO_DIR"/bin/claude-free-map "$REPO_DIR"/bin/claude-continue "$REPO_DIR"/bin/claude-peek \
+  "$REPO_DIR"/bin/claude-make "$BIN/"
 # "read files cheaply" tips for Free and Offline (a marked block in their CLAUDE.md; your own text is kept)
 for D in "$KEY_DIR" "$LOCAL_DIR"; do
   "$PY" - "$REPO_DIR/config/reading-tips.md" "$D/CLAUDE.md" <<'PY'

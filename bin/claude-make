@@ -1,0 +1,543 @@
+#!/usr/bin/env python3
+"""Make a finished document from ONE simple source file (Markdown, HTML or CSV).
+
+    claude-make SOURCE OUTPUT
+
+    claude-make report.md report.pdf        PDF (A4, clean styling; reports the page count)
+    claude-make report.md report.docx       Word          (.odt / .rtf too, with LibreOffice)
+    claude-make slides.md slides.pptx       PowerPoint    (.odp too, with LibreOffice)
+    claude-make data.csv data.xlsx          Excel         (.ods too); a .md source: each table -> a sheet
+    claude-make page.md page.html           a styled web page
+    claude-make poster.html poster.png      an image of the page (needs Chrome/Chromium)
+
+Markdown for documents: # headings, paragraphs, **bold**, *italic*, lists, | tables |, ```code```,
+![caption](image.png), and a line with only \\pagebreak to start a new page.
+Markdown for slides: each # or ## heading starts a slide (or separate slides with a line ---).
+Bullets become slide points, ![](image.png) adds a picture, a line "Notes: ..." becomes speaker notes.
+HTML sources may use their own <style> (for PDF/PNG they are rendered exactly like in Chrome).
+
+Safe by design: it only writes the OUTPUT file, only document types, only inside the current folder
+(or the source's folder), and never replaces a file it did not make itself.
+"""
+import csv
+import html
+import io
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+from html.parser import HTMLParser
+
+VENV_PY = os.path.expanduser("~/.local/share/claude-free-tools/venv/bin/python")
+VENV_DIR = os.path.dirname(os.path.dirname(VENV_PY))
+if os.path.realpath(sys.prefix) != os.path.realpath(VENV_DIR) and os.path.exists(VENV_PY) and not os.environ.get("CLAUDE_MAKE_NO_VENV"):
+    os.execv(VENV_PY, [VENV_PY, os.path.abspath(__file__)] + sys.argv[1:])
+
+OUT_TYPES = {".pdf", ".docx", ".odt", ".rtf", ".pptx", ".odp", ".xlsx", ".ods", ".html", ".png"}
+SRC_TYPES = {".md", ".markdown", ".txt", ".html", ".htm", ".csv", ".tsv"}
+REGISTRY = os.path.expanduser("~/.claude-free/made-files.txt")
+
+CSS = """
+@page { size: A4; margin: 20mm 18mm; }
+body { font-family: "Noto Sans", "Helvetica Neue", Arial, sans-serif; font-size: 11pt; line-height: 1.5; color: #1d1d24; }
+h1 { font-size: 24pt; color: #14213d; margin: 0 0 6pt; line-height: 1.2; }
+h2 { font-size: 16pt; color: #14213d; margin: 18pt 0 6pt; border-bottom: 2px solid #e5e7f0; padding-bottom: 3pt; }
+h3 { font-size: 13pt; color: #263159; margin: 14pt 0 4pt; }
+p { margin: 0 0 8pt; text-align: justify; }
+ul, ol { margin: 0 0 8pt 18pt; padding: 0; } li { margin: 2pt 0; }
+table { border-collapse: collapse; width: 100%; margin: 8pt 0 12pt; font-size: 10pt; }
+th { background: #14213d; color: #fff; text-align: left; } th, td { border: 1px solid #d5d8e5; padding: 4pt 6pt; }
+tr:nth-child(even) td { background: #f5f6fa; }
+blockquote { margin: 8pt 0; padding: 6pt 12pt; border-left: 4px solid #fca311; background: #fff8ec; }
+code { font-family: "Noto Sans Mono", Menlo, monospace; font-size: 9.5pt; background: #f1f2f6; padding: 1pt 3pt; border-radius: 3px; }
+pre { background: #f1f2f6; padding: 8pt; border-radius: 6px; overflow: hidden; white-space: pre-wrap; } pre code { background: none; padding: 0; }
+img { max-width: 100%; display: block; margin: 8pt auto; }
+figure { margin: 8pt 0; text-align: center; } figcaption { font-size: 9pt; color: #555; }
+.page-break { page-break-after: always; break-after: page; }
+"""
+
+
+def die(msg):
+    sys.exit(f"claude-make: {msg}")
+
+
+def find_browser():
+    for name in ("google-chrome", "google-chrome-stable", "chromium", "chromium-browser", "microsoft-edge", "brave-browser"):
+        if shutil.which(name):
+            return shutil.which(name)
+    for p in ("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "/Applications/Chromium.app/Contents/MacOS/Chromium",
+              "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge", "/Applications/Brave Browser.app/Contents/MacOS/Brave Browser"):
+        if os.path.exists(p):
+            return p
+    return None
+
+
+def find_office():
+    for name in ("soffice", "libreoffice"):
+        if shutil.which(name):
+            return shutil.which(name)
+    p = "/Applications/LibreOffice.app/Contents/MacOS/soffice"
+    return p if os.path.exists(p) else None
+
+
+# ---------------------------------------------------------------- Markdown -> HTML
+def md_to_html_body(text):
+    import markdown
+    text = re.sub(r"(?m)^\s*\\pagebreak\s*$", '\n<div class="page-break"></div>\n', text)
+    # nested lists written with 2-space indents (common) -> the 4 spaces Markdown needs
+    text = re.sub(r"(?m)^((?:  )+)(?=(?:[-*+]|\d+[.)])\s)", lambda m: "    " * (len(m.group(1)) // 2), text)
+    # an image alone on its line with alt text -> picture with a caption
+    text = re.sub(r"(?m)^!\[([^\]]+)\]\(([^)\s]+)\)\s*$",
+                  lambda m: f'<figure><img src="{m.group(2)}" alt="{html.escape(m.group(1))}"><figcaption>{html.escape(m.group(1))}</figcaption></figure>', text)
+    return markdown.markdown(text, extensions=["tables", "fenced_code", "sane_lists", "attr_list", "md_in_html"])
+
+
+def full_html(src, text):
+    ext = os.path.splitext(src)[1].lower()
+    if ext in (".html", ".htm"):
+        return text if "<html" in text.lower() else f"<!DOCTYPE html><html><head><meta charset='utf-8'><style>{CSS}</style></head><body>{text}</body></html>"
+    body = md_to_html_body(text)
+    title = re.search(r"<h1[^>]*>(.*?)</h1>", body, re.S)
+    t = html.escape(re.sub(r"<[^>]+>", "", title.group(1))) if title else "Document"
+    return f"<!DOCTYPE html><html><head><meta charset='utf-8'><title>{t}</title><style>{CSS}</style></head><body>{body}</body></html>"
+
+
+def with_base(doc, src):
+    base = "file://" + os.path.dirname(os.path.abspath(src)) + "/"
+    return re.sub(r"(?i)<head>", f"<head><base href='{base}'>", doc, count=1) if "<base" not in doc.lower() else doc
+
+
+# ---------------------------------------------------------------- browser outputs
+def browser_render(src, doc, out, kind):
+    b = find_browser()
+    with tempfile.TemporaryDirectory() as td:
+        page = os.path.join(td, "page.html")
+        open(page, "w").write(with_base(doc, src))
+        if b:
+            args = [b, "--headless=new", "--disable-gpu", "--no-sandbox", "--hide-scrollbars", f"--user-data-dir={td}/profile",
+                    "--allow-file-access-from-files"]
+            if kind == "pdf":
+                args += ["--no-pdf-header-footer", "--print-to-pdf-no-header", f"--print-to-pdf={out}"]
+            else:
+                args += ["--window-size=1240,1754", f"--screenshot={out}"]
+            subprocess.run(args + ["file://" + page], capture_output=True, timeout=180)
+            if os.path.exists(out) and os.path.getsize(out) > 0:
+                return
+        if kind == "pdf" and find_office():
+            office_convert(page, out, "pdf:writer_web_pdf_Export")
+            return
+        die("needs Google Chrome or Chromium (or LibreOffice for PDF). Install one, then run this again.")
+
+
+def office_convert(src, out, filt):
+    o = find_office()
+    if not o:
+        die(f"making {os.path.splitext(out)[1]} needs LibreOffice. Install it, or choose .docx / .pptx / .xlsx / .pdf.")
+    with tempfile.TemporaryDirectory() as td:
+        r = subprocess.run([o, f"-env:UserInstallation=file://{td}/lo", "--headless", "--convert-to", filt, "--outdir", td, src],
+                           capture_output=True, timeout=240)
+        made = [f for f in os.listdir(td) if os.path.isfile(os.path.join(td, f))]
+        if not made:
+            die("LibreOffice could not convert it: " + r.stderr.decode(errors="replace")[-300:])
+        shutil.move(os.path.join(td, made[0]), out)
+
+
+# ---------------------------------------------------------------- HTML -> Word
+class DocxBuilder(HTMLParser):
+    def __init__(self, doc, base_dir):
+        super().__init__(convert_charrefs=True)
+        self.d, self.base = doc, base_dir
+        self.p = None
+        self.fmt = []
+        self.lists = []
+        self.table = None
+        self.cell = None
+        self.pre = False
+        self.skip = 0
+
+    def _para(self, style=None):
+        self.p = self.d.add_paragraph(style=style) if style else self.d.add_paragraph()
+        return self.p
+
+    def handle_starttag(self, tag, attrs):
+        a = dict(attrs)
+        if tag in ("style", "script", "head", "title"):
+            self.skip += 1
+        elif re.fullmatch(r"h[1-6]", tag):
+            self.p = self.d.add_heading(level=min(int(tag[1]), 4) if tag != "h1" else 1)
+        elif tag == "p" and self.cell is None:
+            self._para("List Paragraph" if self.lists else None)
+        elif tag in ("ul", "ol"):
+            self.lists.append(tag)
+        elif tag == "li":
+            depth = min(len(self.lists), 3)
+            base = "List Number" if self.lists and self.lists[-1] == "ol" else "List Bullet"
+            self._para(base if depth == 1 else f"{base} {depth}")
+        elif tag in ("strong", "b"):
+            self.fmt.append("b")
+        elif tag in ("em", "i"):
+            self.fmt.append("i")
+        elif tag == "code" and not self.pre:
+            self.fmt.append("code")
+        elif tag == "pre":
+            self.pre = True
+            self._para()
+        elif tag == "br" and self.p is not None:
+            self.p.add_run().add_break()
+        elif tag == "blockquote":
+            self._para("Intense Quote")
+        elif tag == "table":
+            self.table = {"rows": []}
+        elif tag == "tr" and self.table is not None:
+            self.table["rows"].append([])
+        elif tag in ("td", "th") and self.table is not None:
+            self.cell = {"text": "", "head": tag == "th"}
+        elif tag == "img":
+            from docx.shared import Cm
+            path = a.get("src", "")
+            path = path if os.path.isabs(path) else os.path.join(self.base, path)
+            if os.path.exists(path) and not path.lower().endswith(".svg"):
+                try:
+                    self.d.add_picture(path, width=Cm(15))
+                except Exception:
+                    self._para().add_run(f"[image: {os.path.basename(path)}]")
+            if a.get("alt"):
+                self._para("Caption").add_run(a["alt"])
+        elif tag == "div" and "page-break" in (a.get("class") or ""):
+            from docx.enum.text import WD_BREAK
+            self._para().add_run().add_break(WD_BREAK.PAGE)
+        elif tag == "hr":
+            self._para()
+
+    def handle_endtag(self, tag):
+        if tag in ("style", "script", "head", "title"):
+            self.skip = max(0, self.skip - 1)
+        elif tag in ("ul", "ol") and self.lists:
+            self.lists.pop()
+        elif tag in ("strong", "b", "em", "i") and self.fmt:
+            self.fmt.pop()
+        elif tag == "code" and not self.pre and self.fmt:
+            self.fmt.pop()
+        elif tag == "pre":
+            self.pre = False
+        elif tag in ("td", "th") and self.cell is not None and self.table is not None:
+            self.table["rows"][-1].append(self.cell)
+            self.cell = None
+        elif tag == "table" and self.table is not None:
+            rows = [r for r in self.table["rows"] if r]
+            self.table = None
+            if rows:
+                t = self.d.add_table(rows=len(rows), cols=max(len(r) for r in rows))
+                t.style = "Light Grid Accent 1"
+                for i, r in enumerate(rows):
+                    for j, c in enumerate(r):
+                        t.cell(i, j).text = c["text"].strip()
+                        if c["head"]:
+                            for run in t.cell(i, j).paragraphs[0].runs:
+                                run.bold = True
+                self._para()
+        if re.fullmatch(r"h[1-6]|p|li|blockquote", tag):
+            self.p = None
+
+    def handle_data(self, data):
+        if self.skip:
+            return
+        if self.cell is not None:
+            self.cell["text"] += data
+            return
+        if not self.pre:
+            data = re.sub(r"\s+", " ", data)
+            if not data.strip() and self.p is None:
+                return
+        if self.p is None:
+            self._para()
+        run = self.p.add_run(data)
+        run.bold = "b" in self.fmt
+        run.italic = "i" in self.fmt
+        if "code" in self.fmt or self.pre:
+            run.font.name = "Courier New"
+
+
+def make_docx(src, doc_html, out):
+    import docx
+    from docx.shared import Pt
+    d = docx.Document()
+    st = d.styles["Normal"]
+    st.font.name, st.font.size = "Calibri", Pt(11)
+    DocxBuilder(d, os.path.dirname(os.path.abspath(src))).feed(doc_html)
+    d.save(out)
+    return f"{sum(1 for p in d.paragraphs if p.text.strip())} paragraphs, {len(d.tables)} tables"
+
+
+# ---------------------------------------------------------------- Markdown -> slides
+def parse_slides(text):
+    slides, cur = [], None
+    for line in text.splitlines():
+        if re.match(r"^\s*---+\s*$", line):
+            if cur:
+                slides.append(cur)
+            cur = None
+            continue
+        m = re.match(r"^(#{1,2})\s+(.*)", line)
+        if m:
+            if cur and (cur["title"] or cur["body"]):
+                slides.append(cur)
+            cur = {"title": m.group(2).strip(), "level": len(m.group(1)), "body": [], "notes": [], "images": [], "table": []}
+            continue
+        if cur is None:
+            cur = {"title": "", "level": 2, "body": [], "notes": [], "images": [], "table": []}
+        s = line.rstrip()
+        if not s.strip():
+            continue
+        if re.match(r"^(notes?|speaker notes?):", s.strip(), re.I):
+            cur["notes"].append(s.split(":", 1)[1].strip())
+        elif re.match(r"^\s*!\[[^\]]*\]\(([^)]+)\)", s):
+            cur["images"].append(re.match(r"^\s*!\[[^\]]*\]\(([^)]+)\)", s).group(1))
+        elif s.strip().startswith("|"):
+            if not re.match(r"^\s*\|?\s*:?-{2,}", s):
+                cur["table"].append([c.strip() for c in s.strip().strip("|").split("|")])
+        else:
+            m2 = re.match(r"^(\s*)(?:[-*+]|\d+[.)])\s+(.*)", s)
+            if m2:
+                cur["body"].append((min(len(m2.group(1)) // 2, 3), m2.group(2)))
+            elif cur["notes"]:
+                cur["notes"].append(s.strip())
+            else:
+                cur["body"].append((0, s.strip()))
+    if cur and (cur["title"] or cur["body"]):
+        slides.append(cur)
+    return slides
+
+
+def add_runs(par, text):
+    for part in re.split(r"(\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`)", text):
+        if not part:
+            continue
+        r = par.add_run()
+        if part.startswith("**"):
+            r.text, r.font.bold = part[2:-2], True
+        elif part.startswith("`"):
+            r.text = part[1:-1]
+            r.font.name = "Courier New"
+        elif part.startswith("*") and len(part) > 2:
+            r.text, r.font.italic = part[1:-1], True
+        else:
+            r.text = part
+
+
+def make_pptx(src, text, out):
+    from pptx import Presentation
+    from pptx.util import Inches, Pt
+    slides = parse_slides(text)
+    if not slides:
+        die("no slides found: start each slide with a # or ## heading.")
+    from pptx.dml.color import RGBColor
+    from pptx.enum.shapes import MSO_SHAPE
+    NAVY, GOLD, INK = RGBColor(0x14, 0x21, 0x3D), RGBColor(0xFC, 0xA3, 0x11), RGBColor(0x1D, 0x1D, 0x24)
+    prs = Presentation()
+    prs.slide_width, prs.slide_height = Inches(13.333), Inches(7.5)
+
+    def theme(sl, title_slide):
+        bg = sl.background.fill
+        bg.solid()
+        bg.fore_color.rgb = NAVY if title_slide else RGBColor(0xFF, 0xFF, 0xFF)
+        bar = sl.shapes.add_shape(MSO_SHAPE.RECTANGLE, 0, 0 if not title_slide else Inches(4.9),
+                                  prs.slide_width if title_slide else Inches(0.18), Inches(0.08) if title_slide else prs.slide_height)
+        bar.fill.solid()
+        bar.fill.fore_color.rgb = GOLD
+        bar.line.fill.background()
+        t = sl.shapes.title
+        t.left, t.width = Inches(0.6), Inches(12.1)
+        if title_slide:
+            t.top, t.height = Inches(2.4), Inches(1.6)
+        else:
+            t.top, t.height = Inches(0.4), Inches(1.0)
+        for par in t.text_frame.paragraphs:
+            par.alignment = 1  # left
+            par.font.bold = True
+            par.font.size = Pt(44 if title_slide else 32)
+            par.font.color.rgb = RGBColor(0xFF, 0xFF, 0xFF) if title_slide else NAVY
+    base = os.path.dirname(os.path.abspath(src))
+    for i, s in enumerate(slides):
+        is_title = (i == 0 and s["level"] == 1 and len(s["body"]) <= 2 and not s["images"] and not s["table"])
+        sl = prs.slides.add_slide(prs.slide_layouts[0 if is_title else 1])
+        sl.shapes.title.text = s["title"]
+        theme(sl, is_title)
+        if is_title:
+            if len(sl.placeholders) > 1:
+                sub_ = sl.placeholders[1]
+                sub_.left, sub_.top, sub_.width, sub_.height = Inches(0.6), Inches(5.1), Inches(12.1), Inches(1.0)
+                sub_.text = " · ".join(t for _, t in s["body"])
+                for par in sub_.text_frame.paragraphs:
+                    par.alignment = 1
+                    par.font.size = Pt(22)
+                    par.font.color.rgb = RGBColor(0xDD, 0xE2, 0xF0)
+        else:
+            body = sl.placeholders[1]
+            imgs = [p if os.path.isabs(p) else os.path.join(base, p) for p in s["images"]]
+            imgs = [p for p in imgs if os.path.exists(p) and not p.lower().endswith(".svg")]
+            body.left, body.top, body.height = Inches(0.6), Inches(1.6), Inches(5.4)
+            body.width = Inches(6.6) if (imgs or s["table"]) else Inches(12.1)
+            tf = body.text_frame
+            tf.clear()
+            for j, (lvl, t) in enumerate(s["body"]):
+                par = tf.paragraphs[0] if j == 0 else tf.add_paragraph()
+                par.level = lvl
+                add_runs(par, t)
+                par.font.size = Pt(22 if lvl == 0 else 18)
+                par.font.color.rgb = INK
+            if not s["body"]:
+                body.element.getparent().remove(body.element)
+            if imgs:
+                sl.shapes.add_picture(imgs[0], Inches(7.5), Inches(1.6), width=Inches(5.2))
+            elif s["table"]:
+                rows, cols = len(s["table"]), max(len(r) for r in s["table"])
+                left, width = (Inches(7.5), Inches(5.3)) if s["body"] else (Inches(0.6), Inches(12.1))
+                tb = sl.shapes.add_table(rows, cols, left, Inches(1.6), width, Inches(0.5 * rows)).table
+                for r, row in enumerate(s["table"]):
+                    for c, val in enumerate(row):
+                        tb.cell(r, c).text = val
+                        tb.cell(r, c).text_frame.paragraphs[0].font.size = Pt(14)
+        if s["notes"]:
+            sl.notes_slide.notes_text_frame.text = "\n".join(s["notes"])
+    prs.save(out)
+    return f"{len(slides)} slides"
+
+
+# ---------------------------------------------------------------- tables -> Excel
+def tables_from(src, text):
+    ext = os.path.splitext(src)[1].lower()
+    if ext in (".csv", ".tsv"):
+        dialect = csv.excel_tab if ext == ".tsv" else (csv.Sniffer().sniff(text[:4096]) if text.strip() else csv.excel)
+        return [(os.path.splitext(os.path.basename(src))[0][:31], list(csv.reader(io.StringIO(text), dialect)))]
+    out, name, cur = [], "Sheet", []
+    for line in text.splitlines() + [""]:
+        h = re.match(r"^#{1,6}\s+(.*)", line)
+        if line.strip().startswith("|"):
+            if not re.match(r"^\s*\|?\s*:?-{2,}", line):
+                cur.append([c.strip() for c in line.strip().strip("|").split("|")])
+            continue
+        if cur:
+            out.append((re.sub(r"[\[\]:*?/\\]", "", name)[:31] or f"Sheet{len(out) + 1}", cur))
+            cur = []
+        if h:
+            name = h.group(1).strip()
+    return out
+
+
+def make_xlsx(src, text, out):
+    from openpyxl import Workbook
+    from openpyxl.styles import Font, PatternFill
+    from openpyxl.utils import get_column_letter
+    tables = tables_from(src, text)
+    if not tables:
+        die("no table found: use a .csv file, or Markdown | tables | (each becomes a sheet).")
+    wb = Workbook()
+    wb.remove(wb.active)
+    used = set()
+    for name, rows in tables:
+        n, k = name, 2
+        while n in used:
+            n, k = f"{name[:28]}_{k}", k + 1
+        used.add(n)
+        ws = wb.create_sheet(n)
+        for r in rows:
+            vals = []
+            for v in r:
+                s = v.strip()
+                try:
+                    vals.append(int(s) if re.fullmatch(r"-?\d+", s) else float(s.replace(",", "")) if re.fullmatch(r"-?[\d,]*\.?\d+", s) else s)
+                except ValueError:
+                    vals.append(s)
+            ws.append(vals)
+        for c in ws[1]:
+            c.font = Font(bold=True, color="FFFFFF")
+            c.fill = PatternFill("solid", fgColor="14213D")
+        ws.freeze_panes = "A2"
+        for i, col in enumerate(ws.columns, 1):
+            ws.column_dimensions[get_column_letter(i)].width = min(60, max(8, max(len(str(c.value or "")) for c in col) + 2))
+    wb.save(out)
+    return f"{len(tables)} sheet(s), {sum(len(r) for _, r in tables)} rows"
+
+
+# ---------------------------------------------------------------- main
+def check_output(src, out):
+    ext = os.path.splitext(out)[1].lower()
+    if ext not in OUT_TYPES:
+        die(f"output must be one of {', '.join(sorted(OUT_TYPES))}")
+    real = os.path.realpath(out)
+    allowed = [os.path.realpath(os.getcwd()), os.path.realpath(os.path.dirname(os.path.abspath(src)))]
+    if not any(real == a or real.startswith(a + os.sep) for a in allowed):
+        die("the output must be inside the current folder or next to the source file.")
+    if os.path.exists(real):
+        made = open(REGISTRY).read().splitlines() if os.path.exists(REGISTRY) else []
+        if real not in made:
+            die(f"{out} already exists and was not made by claude-make, so it is not replaced. Choose another name.")
+    os.makedirs(os.path.dirname(real) or ".", exist_ok=True)
+    return real, ext
+
+
+def remember(path):
+    os.makedirs(os.path.dirname(REGISTRY), exist_ok=True)
+    made = open(REGISTRY).read().splitlines() if os.path.exists(REGISTRY) else []
+    if path not in made:
+        with open(REGISTRY, "a") as f:
+            f.write(path + "\n")
+
+
+def main():
+    args = sys.argv[1:]
+    if len(args) != 2 or {"-h", "--help"} & set(args):
+        print(__doc__)
+        sys.exit(0 if {"-h", "--help"} & set(args) else 1)
+    src, out = args
+    if not os.path.isfile(src):
+        die(f"source not found: {src}")
+    sext = os.path.splitext(src)[1].lower()
+    if sext not in SRC_TYPES:
+        die("the source must be .md, .html, .txt or .csv")
+    real, ext = check_output(src, out)
+    text = open(src, encoding="utf-8", errors="replace").read()
+    info = ""
+    if ext in (".pdf", ".png", ".html"):
+        doc = full_html(src, text)
+        if ext == ".html":
+            open(real, "w").write(doc)
+        else:
+            browser_render(src, doc, real, ext[1:])
+        if ext == ".pdf":
+            m = re.search(r"Pages:\s+(\d+)", subprocess.run(["pdfinfo", real], capture_output=True, text=True).stdout) if shutil.which("pdfinfo") else None
+            info = f"{m.group(1)} pages" if m else ""
+            if m and int(m.group(1)) > 1 and shutil.which("pdftotext"):
+                n = int(m.group(1))
+                pages = subprocess.run(["pdftotext", "-layout", real, "-"], capture_output=True, text=True).stdout.split("\f")
+                sizes = [len(x.strip()) for x in pages[:n]]
+                full = max(sizes[:-1] or [1])
+                if sizes[-1] < 0.25 * full:
+                    info += f" (the last page is only about {max(1, round(100 * sizes[-1] / full))}% full: shorten the text a little to fit {n - 1} pages, or add a bit to fill it)"
+    elif ext in (".docx", ".odt", ".rtf"):
+        target = real if ext == ".docx" else os.path.join(tempfile.mkdtemp(), "doc.docx")
+        info = make_docx(src, full_html(src, text), target)
+        if ext != ".docx":
+            office_convert(target, real, ext[1:])
+    elif ext in (".pptx", ".odp"):
+        if sext not in (".md", ".markdown", ".txt"):
+            die("slides are made from Markdown (.md): one # or ## heading per slide.")
+        target = real if ext == ".pptx" else os.path.join(tempfile.mkdtemp(), "slides.pptx")
+        info = make_pptx(src, text, target)
+        if ext != ".pptx":
+            office_convert(target, real, "odp")
+    elif ext in (".xlsx", ".ods"):
+        target = real if ext == ".xlsx" else os.path.join(tempfile.mkdtemp(), "sheet.xlsx")
+        info = make_xlsx(src, text, target)
+        if ext != ".xlsx":
+            office_convert(target, real, "ods")
+    remember(real)
+    kb = max(1, os.path.getsize(real) // 1024)
+    print(f"Made {out}" + (f": {info}" if info else "") + f", {kb} KB")
+
+
+if __name__ == "__main__":
+    main()

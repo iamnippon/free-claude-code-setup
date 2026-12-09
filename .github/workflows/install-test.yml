@@ -50,6 +50,16 @@ jobs:
           script -q /dev/null ~/.local/bin/claude-free-splash free < /dev/null > /dev/null 2>&1 || true
           CLAUDE_FREE_SPLASH=0 ~/.local/bin/claude-free-splash free && test -x ~/.local/bin/claude-free-splash
 
+      - name: Document tools work (claude-make, claude-peek)
+        run: |
+          mkdir -p ~/doctest && cd ~/doctest
+          printf '# Test\n\nHello **world**.\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n## Slide two\n- point\n' > t.md
+          for o in t.docx t.pptx t.xlsx t.html; do ~/.local/bin/claude-make t.md $o; done
+          if command -v google-chrome || test -d "/Applications/Google Chrome.app"; then ~/.local/bin/claude-make t.md t.pdf; fi
+          ~/.local/bin/claude-peek t.docx | grep -q Hello
+          ~/.local/bin/claude-peek t.pptx | grep -q "Slide two"
+          ! ~/.local/bin/claude-make t.md /tmp/x.pdf
+
       - name: Launcher toolkit loads
         run: |
           PY=python3; [ "$(uname)" = Darwin ] && PY="$(brew --prefix)/bin/python3"
