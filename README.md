@@ -130,9 +130,9 @@ Press the <kbd>Super</kbd> (Windows-logo) key, type **Claude Launcher**, and ope
 
 | Key | What it does |
 |---|---|
-| <kbd>←</kbd> <kbd>→</kbd> <kbd>↑</kbd> <kbd>↓</kbd> + <kbd>Enter</kbd> | Choose a mode and start |
+| <kbd>←</kbd> <kbd>→</kbd> <kbd>↑</kbd> <kbd>↓</kbd> + <kbd>Enter</kbd> | Choose a mode, then **choose the project folder** (your last one is pre-selected), and start |
 | <kbd>1</kbd>–<kbd>8</kbd> | Jump straight to a mode |
-| <kbd>F</kbd> | Change the project folder |
+| <kbd>F</kbd> | Change the pre-selected project folder |
 | <kbd>R</kbd> | Refresh the energy bars |
 | <kbd>Esc</kbd> | Back / quit |
 
@@ -320,6 +320,7 @@ Each command uses its own settings folder (`~/.claude-free`, `~/.claude-local`),
 - **Explorer sub-agent** and a **mid-tier model for sub-agents**, so file-reading stays out of the main conversation and the main quota lasts longer.
 - **`claude-free-map`:** compact project map, read only when needed.
 - **`/savepoint` and `claude-continue`:** save your progress and continue in Free, Offline or Pro, with an automatic save point when you forgot (built locally, no AI). Private projects continue Offline only.
+- Launcher: always asks which project folder to open before starting (the last one is pre-selected).
 - Launcher: the **⏩ CONTINUE** tile replaces Backup Free (still available as `claude-free-direct`).
 - Privacy: your account e-mail is no longer sent to free providers.
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Claude Launcher - game-style edition (GTK 4).
 
-Keys:  arrows = move   Enter = start   1-8 = jump to a mode   F = change project
+Keys:  arrows = move   Enter = start (then choose the project folder)   1-8 = jump to a mode
        R = refresh energy   Esc = back / quit
 Same actions as the classic launcher (~/.local/bin/claude-launcher-classic).
 """
@@ -32,6 +32,7 @@ USAGE_CMD = os.path.join(HOME, ".local/bin/claude-free-usage")
 os.makedirs(CONF_DIR, exist_ok=True)
 
 # id, key, icon, title, subtitle, badge, colour class, needs folder
+FOLDER_MODES = {"free", "pro", "local", "big", "continue", "direct"}   # these work on a project folder
 MODES = [
     ("free",   "1", "⚡", "CLAUDE FREE",  "Free cloud models.\nPicks the best one for you.", "FREE",    "green",  True),
     ("pro",    "2", "👑", "CLAUDE PRO",   "Real Claude models.\nFor important work.",        "PRO",     "orange", True),
@@ -332,7 +333,7 @@ class Launcher(Gtk.ApplicationWindow):
             self.tiles[mid] = b
         root.append(grid)
 
-        press = Gtk.Label(label="▶  ARROWS TO MOVE  ·  ENTER TO START  ·  F CHANGE PROJECT  ·  ESC QUIT  ◀")
+        press = Gtk.Label(label="▶  ARROWS TO MOVE  ·  ENTER TO START  ·  THEN PICK YOUR FOLDER  ·  ESC QUIT  ◀")
         press.add_css_class("press")
         root.append(press)
 
@@ -353,7 +354,7 @@ class Launcher(Gtk.ApplicationWindow):
 
     def update_hud(self):
         name = os.path.basename(self.folder.rstrip("/")) or self.folder
-        self.project_lbl.set_markup(f"🗺  PROJECT ▸ <b>{GLib.markup_escape_text(name)}</b>   <span background='#ffd166' foreground='#0b0a1a'><b> F </b></span> change")
+        self.project_lbl.set_markup(f"🗺  LAST PROJECT ▸ <b>{GLib.markup_escape_text(name)}</b>   <span background='#ffd166' foreground='#0b0a1a'><b> F </b></span> change")
         up = proxy_up()
         dot = "<span foreground='#39ff88'>●</span> ONLINE" if up else "<span foreground='#ff5c7a'>●</span> SLEEPING (wakes on start)"
         self.server_lbl.set_markup(f"🛰  FREE SERVER {dot}")
@@ -548,9 +549,13 @@ class Launcher(Gtk.ApplicationWindow):
         return False
 
     # ---------- actions ----------
-    def start(self, mode):
+    def start(self, mode, folder_ok=False):
         if self.busy:
             return
+        if mode in FOLDER_MODES and not folder_ok:
+            # Always ask which project to open (the last one is pre-selected); Cancel = stay here.
+            label = next((m[3].title() for m in MODES if m[0] == mode), "Claude")
+            return self.pick_folder(then=lambda: self.start(mode, folder_ok=True), title=f"{label}: choose your project folder")
         if mode == "usage":
             return self.do_usage()
         if mode == "check":
@@ -736,9 +741,14 @@ class Launcher(Gtk.ApplicationWindow):
 
         threading.Thread(target=work, daemon=True).start()
 
-    def pick_folder(self):
-        dlg = Gtk.FileDialog(title="Choose your project folder")
-        dlg.set_initial_folder(Gio.File.new_for_path(self.folder))
+    def pick_folder(self, then=None, title="Choose your project folder"):
+        dlg = Gtk.FileDialog(title=title, modal=True)
+        start_dir = self.folder if os.path.isdir(self.folder) else HOME
+        dlg.set_initial_folder(Gio.File.new_for_path(start_dir))
+        try:
+            dlg.set_accept_label("Open here")
+        except Exception:
+            pass
 
         def done(d, res):
             try:
@@ -750,6 +760,8 @@ class Launcher(Gtk.ApplicationWindow):
                 with open(LAST_DIR_FILE, "w") as fh:
                     fh.write(self.folder)
                 self.update_hud()
+                if then:
+                    then()
 
         dlg.select_folder(self, None, done)
 
