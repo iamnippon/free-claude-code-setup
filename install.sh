@@ -137,6 +137,9 @@ for src, dst, hud in (("claude-free-settings.json", free_dir, True), ("claude-lo
     for k in ("spinnerVerbs", "spinnerTipsEnabled", "env"):
         if k in new and k not in cur:
             cur[k] = new[k]
+    # read-only commands that skip auto mode's safety check (each check costs ~30K tokens); yours are kept
+    perms = cur.setdefault("permissions", {})
+    perms["allow"] = perms.get("allow", []) + [x for x in new.get("permissions", {}).get("allow", []) if x not in perms.get("allow", [])]
     if "Grinding XP" in json.dumps(cur.get("spinnerVerbs", {})):   # our v2.0 words -> new spooky set
         cur["spinnerVerbs"] = new["spinnerVerbs"]
     if hud and "statusLine" not in cur:

@@ -107,7 +107,7 @@ PARTY = [   # (icon, short name, groups that belong to it)
 def is_main(r):
     """A real Claude Code step (not a background job, launcher scan or offline model)."""
     g = r.get("group", "")
-    return g not in BACKGROUND and not g.startswith("local-") and r.get("in", 0) >= 1000
+    return g not in BACKGROUND and not g.startswith("local-") and r.get("in", 0) >= 1000 and r.get("kind") != "check"
 
 
 def bar(frac, n=5):

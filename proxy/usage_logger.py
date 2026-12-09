@@ -53,6 +53,11 @@ def _write(kwargs, ok, response_obj=None):
             "ok": ok,
             "err": err,
         }
+        try:
+            if "You are a security monitor" in str(kwargs.get("input") or "")[:20000]:
+                line["kind"] = "check"      # auto mode's safety check (see _is_safety_check)
+        except Exception:
+            pass
         if os.path.exists(LOG_PATH) and os.path.getsize(LOG_PATH) > MAX_BYTES:
             os.replace(LOG_PATH, LOG_PATH + ".1")
         fd = os.open(LOG_PATH, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
@@ -72,6 +77,9 @@ ORDER = {
     "vision": ["vision-gemini", "munito-qwen", "gemma", "openrouter-free"],    # request contains an image
     "long":   ["gemini-lite", "munito-deepseek", "munito-glm", "glm-flash"],   # very long conversation
     "fast":   ["groq-oss-20b", "munito-glm", "glm-flash-quick", "gemini-lite"],  # Claude Code background jobs
+    # auto mode's safety check before a command runs: a big prompt but a yes/no answer, so a capable
+    # mid-tier model (not Groq: its free tier takes only small requests). Keeps the main model's quota.
+    "check":  ["munito-glm", "gemini-lite", "munito-deepseek-v4", "glm-flash", "munito-deepseek", "cf-oss-120b"],
     # sub-agents (e.g. the explorer): good mid-tier models, so the main model's quota lasts longer
     "agent":  ["munito-glm", "munito-deepseek-v4", "gemini-lite", "glm-flash", "munito-deepseek",
                "nemotron-ultra", "cf-oss-120b", "openrouter-free"],
@@ -137,12 +145,28 @@ def _has_image(messages):
     return False
 
 
-def _choose(data):
+def _is_safety_check(data):
+    """Claude Code's auto-mode classifier: no tools and a system prompt starting 'You are a security monitor'."""
+    if data.get("tools"):
+        return False
+    sysp = data.get("system")
+    text = sysp if isinstance(sysp, str) else " ".join(p.get("text", "") for p in sysp or [] if isinstance(p, dict))
+    return "You are a security monitor" in text[:3000]
+
+
+def _kind(data):
     kind = {"auto-fast": "fast", "auto-agent": "agent"}.get(data.get("model"), "main")
+    if kind == "main" and _is_safety_check(data):
+        return "check"
     if _has_image(data.get("messages")):
-        kind = "vision"
-    elif kind in ("main", "agent") and len(json.dumps(data.get("messages", ""))) + len(json.dumps(data.get("system", ""))) > LONG_CHARS:
-        kind = "long"
+        return "vision"
+    if kind in ("main", "agent") and len(json.dumps(data.get("messages", ""))) + len(json.dumps(data.get("system", ""))) > LONG_CHARS:
+        return "long"
+    return kind
+
+
+def _choose(data, kind=None):
+    kind = kind or _kind(data)
     used_up = _load_used_up()
     for name in ORDER[kind]:
         if _available(name, used_up):

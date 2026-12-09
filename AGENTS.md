@@ -27,6 +27,9 @@ Explain things simply: the user may not be technical.
 - `/savepoint` (in `~/.claude`, `~/.claude-free`, `~/.claude-local` `commands/`) writes `.claude/PROGRESS.md`.
   `claude-continue [--local|--pro|--private]` continues from it, or builds `.claude/PROGRESS.auto.md` locally
   from the newest session transcript for the folder. A `.claude/private` file forces Offline/Pro.
+- Auto mode's safety-check requests (system prompt "You are a security monitor", no tools) are routed to the
+  `check` list in `usage_logger.py` and logged with `"kind": "check"`. Free/Offline settings pre-allow a short list of
+  read-only Bash commands (`permissions.allow`) so they skip the check; the installer adds them without removing yours.
 - `claude-free-map` writes `.claude/PROJECT_MAP.md` and a short pointer block in the project's `CLAUDE.md`.
 
 ## 1. Check the computer
