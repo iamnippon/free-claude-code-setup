@@ -46,7 +46,28 @@
       "Bash(uname:*)",
       "Bash(free:*)",
       "Bash(nproc:*)",
-      "Bash(date:*)"
+      "Bash(date:*)",
+      "Bash(fc-list:*)",
+      "Bash(fc-match:*)",
+      "Bash(type:*)",
+      "Bash(python3 --version)",
+      "Bash(python --version)",
+      "Bash(node --version)",
+      "Bash(npm --version)",
+      "Bash(git --version)",
+      "Bash(google-chrome --version)",
+      "Bash(chromium --version)",
+      "Bash(libreoffice --version)",
+      "Bash(convert --version)",
+      "Bash(ffmpeg -version)",
+      "Bash(java -version)",
+      "Bash(go version)",
+      "Bash(rustc --version)",
+      "Bash(pip list:*)",
+      "Bash(pip3 list:*)",
+      "Bash(npm ls:*)",
+      "Bash(pdffonts:*)",
+      "Bash(lsb_release:*)"
     ]
   }
 }
