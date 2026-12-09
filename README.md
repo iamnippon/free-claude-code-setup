@@ -189,6 +189,7 @@ Inside your project folder:
 | `claude-free-usage` | Free usage left today (`--details` for more) | — |
 | `claude-free-keys` | Add or change your free keys | — |
 | `claude-continue` | Continue your last work in Claude Free (`--local` Offline, `--pro` Pro) | — |
+| `claude-peek file` | Show any document, image or code file as cheap text (what the free AI uses) | — |
 | `claude-free-map` | Write a compact project map so any Claude finds files in fewer steps | — |
 | `/savepoint` | *(inside Claude)* Save your progress to `.claude/PROGRESS.md` | — |
 
@@ -239,6 +240,7 @@ Every step Claude takes re-sends its instructions and tool list before your actu
 - **Explorer sub-agent:** for "where is X / how does Y work", Claude can send an *explorer* that reads files in its own separate context and returns only a short summary. All that reading never enters your main conversation.
 - **Sub-agents use a mid-tier model** (Munito GLM first), so the main model's daily quota lasts longer.
 - **Auto mode's safety check is cheaper.** In auto permission mode, Claude Code asks the AI "is this command safe?" before running it, and each check sends ~30,000 tokens. Read-only commands such as `pdfinfo`, `file`, `wc`, `git log` and `git diff` are pre-allowed, so they skip the check. Any other check goes to a mid-tier model, not your main one, and the HUD doesn't count it as a move. Your own allow rules in `~/.claude-free/settings.json` are kept.
+- **Files are read in their cheapest form.** `claude-peek` turns any file into text before the AI reads it: PDF, Word, Excel, PowerPoint, OpenDocument, HTML, CSV and EPUB become plain text, images give their text (OCR), and big code files give an outline with line numbers, so only the needed lines are read. The free AI is told to use it first. That keeps the conversation on the main model with its cache, instead of switching to a vision model for page pictures. A 3-page PDF is about 2,300 tokens as text, and an 800-line code file's outline is about 4% of the file.
 - **Project map:** `claude-free-map` writes a compact map of your project. Claude reads it only when needed, instead of opening files one by one.
 - **Privacy:** your account e-mail, which Claude Code adds to its background context, is removed before any request leaves your computer.
 - Claude keeps up to **120K tokens** of conversation, then summarises the oldest part.
@@ -324,6 +326,8 @@ Each command uses its own settings folder (`~/.claude-free`, `~/.claude-local`),
 - Launcher: always asks which project folder to open before starting (the last one is pre-selected).
 - Launcher: the **⏩ CONTINUE** tile replaces Backup Free (still available as `claude-free-direct`).
 - Privacy: your account e-mail is no longer sent to free providers.
+- **`claude-peek`**: documents, spreadsheets, slides, images (OCR) and big code files are read as text or an outline, not as page pictures or whole files. The installer adds `poppler-utils`, `tesseract-ocr` and `catdoc` for it.
+- Background jobs (titles, summaries) no longer try Groq first; it rejected them.
 - Auto mode's safety check: read-only commands skip it, the rest use a mid-tier model (a real PDF task went from ~64K to ~32K tokens).
 
 ### Version 2.3: spooky game intro and game HUD

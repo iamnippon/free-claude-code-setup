@@ -28,6 +28,7 @@
   "spinnerTipsEnabled": false,
   "permissions": {
     "allow": [
+      "Bash(claude-peek:*)",
       "Bash(pdfinfo:*)",
       "Bash(file:*)",
       "Bash(stat:*)",

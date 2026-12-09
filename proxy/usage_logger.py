@@ -76,7 +76,8 @@ ORDER = {
                "nemotron-ultra", "cf-oss-120b", "openrouter-free", "nemotron-fast"],
     "vision": ["vision-gemini", "munito-qwen", "gemma", "openrouter-free"],    # request contains an image
     "long":   ["gemini-lite", "munito-deepseek", "munito-glm", "glm-flash"],   # very long conversation
-    "fast":   ["groq-oss-20b", "munito-glm", "glm-flash-quick", "gemini-lite"],  # Claude Code background jobs
+    # Claude Code background jobs (titles, summaries). Groq last: it rejects some of these requests (400).
+    "fast":   ["munito-glm", "glm-flash-quick", "gemini-lite", "groq-oss-20b"],
     # auto mode's safety check before a command runs: a big prompt but a yes/no answer, so a capable
     # mid-tier model (not Groq: its free tier takes only small requests). Keeps the main model's quota.
     "check":  ["munito-glm", "gemini-lite", "munito-deepseek-v4", "glm-flash", "munito-deepseek", "cf-oss-120b"],

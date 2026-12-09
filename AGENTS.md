@@ -30,6 +30,9 @@ Explain things simply: the user may not be technical.
 - Auto mode's safety-check requests (system prompt "You are a security monitor", no tools) are routed to the
   `check` list in `usage_logger.py` and logged with `"kind": "check"`. Free/Offline settings pre-allow a short list of
   read-only Bash commands (`permissions.allow`) so they skip the check; the installer adds them without removing yours.
+- `claude-peek FILE` prints any file cheaply (documents as text, images via OCR, big code as an outline). It is
+  pre-allowed (`Bash(claude-peek:*)`) and a marked "reading tips" block in `~/.claude-free/CLAUDE.md` and
+  `~/.claude-local/CLAUDE.md` tells the model to use it first (`config/reading-tips.md`; your own text is kept).
 - `claude-free-map` writes `.claude/PROJECT_MAP.md` and a short pointer block in the project's `CLAUDE.md`.
 
 ## 1. Check the computer

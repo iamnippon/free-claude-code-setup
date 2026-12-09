@@ -1,0 +1,262 @@
+#!/usr/bin/env python3
+"""Print any file in its cheapest readable form, for AI models (read-only: it never writes anything).
+
+    claude-peek FILE [FILE ...]
+    claude-peek --full FILE        # do not shorten long output
+
+- Documents: PDF, Word (.docx/.doc), PowerPoint (.pptx), Excel (.xlsx), OpenDocument (.odt/.ods/.odp),
+  RTF, HTML, EPUB -> plain text.          A 3-page PDF: ~2,000 tokens as text vs ~3,000+ as page images.
+- Tables: CSV/TSV/XLSX/ODS -> header, row count and the first rows.
+- Images: size, and the text in it (OCR, if `tesseract` is installed). Look at the picture only if needed.
+- Code and text files: small ones are printed with line numbers; big ones get an OUTLINE
+  (functions/classes with line numbers) so only the needed lines are read afterwards.
+
+Why: images and page pictures make claude-free switch to a vision model, which starts with an
+empty cache; whole big files fill the conversation that is re-sent with every step.
+"""
+import csv
+import html
+import io
+import os
+import re
+import shutil
+import subprocess
+import sys
+import zipfile
+
+MAX_CHARS = 40_000          # about 10K tokens printed per file unless --full
+SMALL_CODE_LINES = 300      # bigger code files get an outline instead of the full text
+TABLE_ROWS = 40
+
+DOC_EXT = {".pdf", ".docx", ".doc", ".pptx", ".xlsx", ".xlsm", ".odt", ".ods", ".odp", ".rtf", ".html", ".htm",
+           ".epub", ".csv", ".tsv"}
+IMG_EXT = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".tif", ".tiff"}
+
+OUTLINE_RE = re.compile(
+    r"^\s*(?:export\s+)?(?:default\s+)?(?:pub(?:\([^)]*\))?\s+)?(?:async\s+)?(?:static\s+)?(?:public\s+|private\s+|protected\s+)?"
+    r"(?:def|class|function|func|fn|struct|enum|interface|trait|impl|type|module|namespace|object|record)\s+[\w$<>.:]+"
+    r"|^\s*(?:export\s+)?(?:const|let|var)\s+[\w$]+\s*=\s*(?:async\s*)?(?:\([^)]*\)|[\w$]+)\s*=>"
+    r"|^\s*(?:export\s+)?(?:const|let|var)\s+[\w$]+\s*=\s*(?:async\s+)?function"
+    r"|^\s*[\w-]+\s*\(\)\s*\{"                                  # shell functions
+    r"|^\s*(?:CREATE\s+(?:TABLE|VIEW|FUNCTION|PROCEDURE|INDEX))\b"
+    r"|^\s*@(?:app|router|bp)\.(?:get|post|put|delete|patch|route)\b", re.I)
+
+
+def run(cmd, data=None):
+    try:
+        return subprocess.run(cmd, input=data, capture_output=True, timeout=60).stdout.decode("utf-8", "replace")
+    except Exception:
+        return ""
+
+
+def xml_text(xml, para_tags=("w:p", "a:p", "text:p", "text:h")):
+    """Text from Office/OpenDocument XML, one paragraph per line."""
+    xml = re.sub(r"</w:p>\s*</w:tc>", "</w:tc>", xml)          # Word tables: cells -> tab, rows -> new line
+    xml = xml.replace("</w:tc>", "\t").replace("</w:tr>", "\n")
+    for t in para_tags:
+        xml = re.sub(rf"</{t}>", "\n", xml)
+    xml = re.sub(r"<(?:w:tab|text:tab)\s*/>", "\t", xml)
+    xml = re.sub(r"<(?:w:br|a:br|text:line-break)\s*/>", "\n", xml)
+    text = html.unescape(re.sub(r"<[^>]+>", "", xml))
+    return re.sub(r"\n{3,}", "\n\n", text).strip()
+
+
+def natural(name):
+    return [int(x) if x.isdigit() else x for x in re.split(r"(\d+)", name)]
+
+
+def read_zip(path, ext):
+    z = zipfile.ZipFile(path)
+    names = z.namelist()
+    get = lambda n: z.read(n).decode("utf-8", "replace")
+    if ext == ".docx":
+        parts = ["word/document.xml"] + sorted(n for n in names if re.match(r"word/(footnotes|endnotes)\.xml", n))
+        return "\n\n".join(xml_text(get(n)) for n in parts if n in names)
+    if ext == ".pptx":
+        slides = sorted((n for n in names if re.match(r"ppt/slides/slide\d+\.xml$", n)), key=natural)
+        out = []
+        for i, n in enumerate(slides, 1):
+            notes = n.replace("slides/slide", "notesSlides/notesSlide")
+            out.append(f"--- Slide {i} ---\n{xml_text(get(n))}")
+            if notes in names:
+                out.append(f"(notes) {xml_text(get(notes))}")
+        return "\n".join(out)
+    if ext in (".odt", ".odp"):
+        return xml_text(get("content.xml"))
+    if ext == ".epub":
+        docs = sorted((n for n in names if n.endswith((".xhtml", ".html", ".htm"))), key=natural)
+        return "\n\n".join(html_text(get(n)) for n in docs)
+    if ext in (".xlsx", ".xlsm"):
+        shared = []
+        if "xl/sharedStrings.xml" in names:
+            for si in re.findall(r"<si>(.*?)</si>", get("xl/sharedStrings.xml"), re.S):
+                shared.append(html.unescape("".join(re.findall(r"<t[^>]*>(.*?)</t>", si, re.S))))
+        wb = get("xl/workbook.xml") if "xl/workbook.xml" in names else ""
+        titles = re.findall(r'<sheet [^>]*name="([^"]+)"', wb)
+        out = []
+        sheets = sorted((n for n in names if re.match(r"xl/worksheets/sheet\d+\.xml$", n)), key=natural)
+        for i, n in enumerate(sheets):
+            rows = []
+            for row in re.findall(r"<row[^>]*>(.*?)</row>", get(n), re.S):
+                cells = []
+                for attrs, body in re.findall(r"<c([^>]*?)(?:/>|>(.*?)</c>)", row, re.S):
+                    v = re.search(r"<v>(.*?)</v>", body or "", re.S)
+                    t = re.search(r'\bt="(\w+)"', attrs)
+                    if t and t.group(1) == "s" and v:
+                        val = shared[int(v.group(1))] if int(v.group(1)) < len(shared) else ""
+                    elif t and t.group(1) == "inlineStr":
+                        val = html.unescape("".join(re.findall(r"<t[^>]*>(.*?)</t>", body or "", re.S)))
+                    else:
+                        val = html.unescape(v.group(1)) if v else ""
+                    cells.append(val)
+                rows.append(cells)
+            out.append(table_text(rows, f"Sheet: {titles[i] if i < len(titles) else n}"))
+        return "\n\n".join(out)
+    if ext == ".ods":
+        out = []
+        for name, body in re.findall(r'<table:table table:name="([^"]*)"[^>]*>(.*?)</table:table>', get("content.xml"), re.S):
+            rows = [[xml_text(c, ()) for c in re.findall(r"<table:table-cell[^>]*?(?:/>|>(.*?)</table:table-cell>)", r, re.S)]
+                    for r in re.findall(r"<table:table-row[^>]*>(.*?)</table:table-row>", body, re.S)]
+            out.append(table_text(rows, f"Sheet: {html.unescape(name)}"))
+        return "\n\n".join(out)
+    return ""
+
+
+def html_text(s):
+    s = re.sub(r"(?is)<(script|style|svg|noscript)\b.*?</\1>", "", s)
+    s = re.sub(r"(?i)<br\s*/?>|</(p|div|li|tr|h\d|section|article)>", "\n", s)
+    s = re.sub(r"(?i)</t[dh]>", "\t", s)
+    s = html.unescape(re.sub(r"<[^>]+>", "", s))
+    return re.sub(r"\n\s*\n\s*\n+", "\n\n", re.sub(r"[ \t]+\n", "\n", s)).strip()
+
+
+def table_text(rows, title):
+    rows = [r for r in rows if any(str(c).strip() for c in r)]
+    if not rows:
+        return f"{title}: (empty)"
+    width = max(len(r) for r in rows)
+    out = [f"{title}: {len(rows)} rows x {width} columns" + (f" (first {TABLE_ROWS} shown)" if len(rows) > TABLE_ROWS else "")]
+    for r in rows[:TABLE_ROWS]:
+        out.append(" | ".join(str(c).replace("\n", " ")[:60] for c in r))
+    return "\n".join(out)
+
+
+def read_doc(path, ext):
+    if ext == ".pdf":
+        pages = re.search(r"Pages:\s+(\d+)", run(["pdfinfo", path]))
+        text = run(["pdftotext", "-layout", path, "-"]) if shutil.which("pdftotext") else ""
+        if not shutil.which("pdftotext"):
+            return "(pdftotext is not installed: install poppler-utils, or Read the PDF as images)"
+        head = f"PDF, {pages.group(1) if pages else '?'} pages."
+        if len(text.strip()) < 40 * max(1, int(pages.group(1)) if pages else 1):
+            return head + " Almost no text inside: it is probably scanned. Read it as images (Read tool) if you need it."
+        return head + " Text:\n" + re.sub(r"\n{3,}", "\n\n", text).strip()
+    if ext in (".csv", ".tsv"):
+        with open(path, newline="", errors="replace") as f:
+            sample = f.read(4096)
+            f.seek(0)
+            try:
+                dialect = csv.Sniffer().sniff(sample) if ext == ".csv" else csv.excel_tab
+            except csv.Error:
+                dialect = csv.excel
+            return table_text(list(csv.reader(f, dialect)), os.path.basename(path))
+    if ext in (".html", ".htm"):
+        return html_text(open(path, errors="replace").read())
+    if ext == ".doc":
+        for tool in (["antiword", path], ["catdoc", "-w", path]):
+            if shutil.which(tool[0]):
+                return run(tool).strip()
+        return "(old .doc format: install antiword or catdoc to read it)"
+    if ext == ".rtf":
+        s = open(path, errors="replace").read()
+        s = re.sub(r"\\par[d]?|\\line", "\n", s)
+        s = re.sub(r"\\'[0-9a-f]{2}|\\[a-z]+-?\d* ?|[{}]", "", s)
+        return s.strip()
+    return read_zip(path, ext)
+
+
+def read_image(path):
+    info = run(["file", "-b", path]).strip()
+    size = os.path.getsize(path)
+    out = [f"Image: {info} ({size // 1024} KB)"]
+    if shutil.which("tesseract"):
+        text = run(["tesseract", path, "-", "--psm", "3"]).strip()
+        if len(text) > 15:
+            out.append("Text in the image (OCR, may have small errors):\n" + text)
+            out.append("If you also need the layout, colours or a picture's content, Read the image itself.")
+        else:
+            out.append("No readable text in it. Read the image itself if you need to see it.")
+    else:
+        out.append("(No OCR: install `tesseract` to get the text inside images.) Read the image if you need to see it.")
+    return "\n".join(out)
+
+
+def read_code(path):
+    with open(path, errors="replace") as f:
+        lines = f.read().splitlines()
+    if len(lines) <= SMALL_CODE_LINES:
+        return f"{len(lines)} lines (small: Read it directly before editing).\n" + \
+               "\n".join(f"{i:>5}  {l}" for i, l in enumerate(lines, 1))
+    md = path.lower().endswith((".md", ".markdown", ".rst", ".txt"))
+    found = [(i, l.rstrip()) for i, l in enumerate(lines, 1)
+             if (re.match(r"#{1,4}\s+\S", l) if md else OUTLINE_RE.search(l))]
+    out = [f"{len(lines)} lines. OUTLINE (line: definition). Read only the lines you need "
+           f"(Read with offset/limit), e.g. from one definition to the next:"]
+    out += [f"{i:>6}: {l[:120]}" for i, l in found[:400]]
+    if not found:
+        out.append("(no definitions found) First 60 lines:")
+        out += [f"{i:>6}  {l}" for i, l in enumerate(lines[:60], 1)]
+    return "\n".join(out)
+
+
+def is_binary(path):
+    try:
+        with open(path, "rb") as f:
+            return b"\0" in f.read(4096)
+    except OSError:
+        return True
+
+
+def peek(path, full):
+    if os.path.isdir(path):
+        return "(a folder: use ls / Glob)"
+    if not os.path.exists(path):
+        return "(file not found)"
+    ext = os.path.splitext(path)[1].lower()
+    try:
+        if ext in DOC_EXT:
+            text = read_doc(path, ext)
+        elif ext in IMG_EXT:
+            text = read_image(path)
+        elif ext == ".svg":
+            text = run(["file", "-b", path]) + html_text(open(path, errors="replace").read())[:4000]
+        elif is_binary(path):
+            text = f"Binary file: {run(['file', '-b', path]).strip()} ({os.path.getsize(path) // 1024} KB). Not readable as text."
+        else:
+            text = read_code(path)
+    except zipfile.BadZipFile:
+        text = "(not a valid Office/OpenDocument file)"
+    except Exception as e:
+        text = f"(could not read it: {type(e).__name__}: {e})"
+    if not text.strip():
+        text = "(no text found)"
+    if not full and len(text) > MAX_CHARS:
+        text = text[:MAX_CHARS] + f"\n[... {len(text) - MAX_CHARS:,} more characters. Run `claude-peek --full` for all, or search with grep.]"
+    return text
+
+
+def main():
+    args = sys.argv[1:]
+    full = "--full" in args
+    files = [a for a in args if a != "--full"]
+    if not files or {"-h", "--help"} & set(files):
+        print(__doc__)
+        return
+    for p in files:
+        if len(files) > 1:
+            print(f"===== {p} =====")
+        print(peek(p, full))
+
+
+if __name__ == "__main__":
+    main()

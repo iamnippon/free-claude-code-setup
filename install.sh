@@ -57,12 +57,12 @@ if [[ "$IS_MAC" == 1 && "$TEST" != 1 ]]; then
     brew_env
   fi
   echo "Installing Python and the launcher's window toolkit (a few minutes the first time) ..."
-  brew install -q python pygobject3 gtk4 librsvg
+  brew install -q python pygobject3 gtk4 librsvg poppler tesseract
   PY="$(brew --prefix)/bin/python3"
 fi
 if [[ "$IS_MAC" != 1 && "$TEST" != 1 ]]; then
   say "Checking system packages"
-  PKGS=(curl git python3-venv python3-pip zenity python3-gi gir1.2-gtk-4.0)
+  PKGS=(curl git python3-venv python3-pip zenity python3-gi gir1.2-gtk-4.0 poppler-utils tesseract-ocr catdoc)
   command -v gnome-shell >/dev/null && PKGS+=(gnome-terminal)
   if [[ "$IS_WSL" == 1 ]]; then   # windows open on the Windows desktop through WSLg
     for p in gnome-terminal dbus-x11 fonts-ubuntu fonts-noto-color-emoji; do
@@ -161,7 +161,18 @@ mkdir -p "$BIN" "$HOME/.config/claude-free" "$HOME/.local/share/applications" "$
 install -m 755 "$REPO_DIR"/bin/claude-launcher "$REPO_DIR"/bin/claude-launcher-game "$REPO_DIR"/bin/claude-launcher-classic \
   "$REPO_DIR"/bin/claude-free-usage "$REPO_DIR"/bin/claude-free-statusline "$REPO_DIR"/bin/claude-free-keys \
   "$REPO_DIR"/bin/claude-free-service "$REPO_DIR"/bin/claude-free-splash \
-  "$REPO_DIR"/bin/claude-free-map "$REPO_DIR"/bin/claude-continue "$BIN/"
+  "$REPO_DIR"/bin/claude-free-map "$REPO_DIR"/bin/claude-continue "$REPO_DIR"/bin/claude-peek "$BIN/"
+# "read files cheaply" tips for Free and Offline (a marked block in their CLAUDE.md; your own text is kept)
+for D in "$KEY_DIR" "$LOCAL_DIR"; do
+  "$PY" - "$REPO_DIR/config/reading-tips.md" "$D/CLAUDE.md" <<'PY'
+import os, re, sys
+tips, path = open(sys.argv[1]).read().strip() + "\n", sys.argv[2]
+cur = open(path).read() if os.path.exists(path) else ""
+block = re.compile(r"<!-- claude-free:reading-tips:start -->.*?<!-- claude-free:reading-tips:end -->\n?", re.S)
+cur = block.sub(lambda m: tips, cur) if block.search(cur) else (cur.rstrip("\n") + "\n\n" if cur.strip() else "") + tips
+open(path, "w").write(cur)
+PY
+done
 # explorer sub-agent (Free) and the /savepoint command (Pro, Free and Offline; a small text file each)
 mkdir -p "$KEY_DIR/agents"
 cp "$REPO_DIR/config/agents/explorer.md" "$KEY_DIR/agents/explorer.md"
