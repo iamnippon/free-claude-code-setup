@@ -8,7 +8,8 @@
     claude-make slides.md slides.pptx       PowerPoint    (.odp too, with LibreOffice)
     claude-make data.csv data.xlsx          Excel         (.ods too); a .md source: each table -> a sheet
     claude-make page.md page.html           a styled web page
-    claude-make poster.html poster.png      an image of the page (needs Chrome/Chromium)
+    claude-make poster.html poster.png      an image of the page
+    claude-make essay.md essay.pdf --pages 3   fit exactly 3 pages (adjusts the text size a little, 9.5-12.5 pt)
 
 Markdown for documents: # headings, paragraphs, **bold**, *italic*, lists, | tables |, ```code```,
 ![caption](image.png), and a line with only \\pagebreak to start a new page.
@@ -509,8 +510,47 @@ def remember(path):
             f.write(path + "\n")
 
 
+def pdf_pages(path):
+    m = re.search(r"Pages:\s+(\d+)", subprocess.run(["pdfinfo", path], capture_output=True, text=True).stdout) if shutil.which("pdfinfo") else None
+    return int(m.group(1)) if m else 0
+
+
+def last_fill(path, n):
+    if not shutil.which("pdftotext") or n < 2:
+        return 1.0
+    pages = subprocess.run(["pdftotext", "-layout", path, "-"], capture_output=True, text=True).stdout.split("\f")
+    sizes = [len(x.strip()) for x in pages[:n]]
+    return sizes[-1] / max(sizes[:-1] or [1])
+
+
+def fit_pages(src, doc, real, want):
+    """Render with slightly different text sizes and keep the one with exactly `want` pages, best filled."""
+    best = None
+    for pt in (11, 10.5, 11.5, 10, 12, 9.5, 12.5):
+        sized = doc.replace("</style>", f"body {{ font-size: {pt}pt; }}</style>", 1)
+        browser_render(src, sized, real, "pdf")
+        n, fill = pdf_pages(real), 0
+        if n == want:
+            fill = last_fill(real, n)
+            if fill >= 0.6:
+                return pt, n
+        score = (n == want, fill if n == want else -abs(n - want))
+        if not best or score > best[0]:
+            best = (score, pt)
+    browser_render(src, doc.replace("</style>", f"body {{ font-size: {best[1]}pt; }}</style>", 1), real, "pdf")
+    return best[1], pdf_pages(real)
+
+
 def main():
     args = sys.argv[1:]
+    want_pages = None
+    if "--pages" in args:
+        i = args.index("--pages")
+        try:
+            want_pages = int(args[i + 1])
+        except (IndexError, ValueError):
+            die("--pages needs a number, e.g. --pages 3")
+        del args[i:i + 2]
     if len(args) != 2 or {"-h", "--help"} & set(args):
         print(__doc__)
         sys.exit(0 if {"-h", "--help"} & set(args) else 1)
@@ -527,6 +567,11 @@ def main():
         doc = full_html(src, text)
         if ext == ".html":
             open(real, "w").write(doc)
+        elif ext == ".pdf" and want_pages:
+            pt, got = fit_pages(src, doc, real, want_pages)
+            if got != want_pages:
+                print(f"(could not fit {want_pages} pages by text size alone: it is {got} pages at {pt} pt. "
+                      f"{'Shorten' if got > want_pages else 'Lengthen'} the text.)", file=sys.stderr)
         else:
             browser_render(src, doc, real, ext[1:])
         if ext == ".pdf":

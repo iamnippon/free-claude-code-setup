@@ -177,6 +177,10 @@ Claude opens in a dark **Claude Game** terminal (your normal terminal profile is
 
 While it works, Claude says things like *Summoning…*, *Opening the third eye…*, *Raising dead code…* or *Fighting the boss…*
 
+**After every task** Claude Free and Offline show one line with what the task cost, for example:
+
+> 🧾 Task: 15,000 tokens sent (7,768 new · 48% from cache) · 1,724 written · 3 steps · 41 s
+
 ### Or in a terminal
 
 Inside your project folder:
@@ -189,6 +193,7 @@ Inside your project folder:
 | `claude-free-usage` | Free usage left today (`--details` for more) | — |
 | `claude-free-keys` | Add or change your free keys | — |
 | `claude-continue` | Continue your last work in Claude Free (`--local` Offline, `--pro` Pro) | — |
+| `claude-write "3-page essay on …" essay.pdf` | Write a whole document with **one** cheap request (PDF, Word, slides, Excel); fits page counts | — |
 | `claude-make source.md out.pdf` | Turn one Markdown/HTML/CSV file into a finished PDF, Word, PowerPoint, Excel, OpenDocument, web page or image | — |
 | `claude-peek file` | Show any document, image or code file as cheap text (what the free AI uses) | — |
 | `claude-free-map` | Write a compact project map so any Claude finds files in fewer steps | — |
@@ -245,6 +250,7 @@ Every step Claude takes re-sends its instructions and tool list before your actu
 - **Text instead of pictures, automatically.** Even when the AI reads an image or PDF file directly, the translator checks it first. If it's mostly text (OCR for images, the text layer for PDFs), it sends the text instead of the pictures, so the task stays on the same AI with its cache. Measured on a screenshot: 7,488 → 277 new tokens. If the AI needs to *see* it (layout, photo, chart, design), it reads the file again and gets the real picture. If the AI already ran `claude-peek` on that file, its first read gets the picture straight away. Images you paste into the chat are never changed. Turn it off with `CLAUDE_FREE_OCR_FIRST=0` in the translator's environment.
 - **Looking at system folders is free.** Commands that only look at program folders (for example "where is Java?") don't trigger a safety check. Only folders you can't change without your password are added; your home folder and private files are still checked.
 - **Busy or failing AIs are skipped at once.** When a provider says it's busy or has a server error, the translator moves to the next AI straight away and skips the failing one: 1 minute after the first failure, then 2, 4, 8, up to 15 minutes while it keeps failing. Its first success resets this. Your conversation stays on one AI, so its cache stays warm and you don't wait 10–25 seconds at the start of each task.
+- **Documents with one request: `claude-write`.** `claude-write "3-page essay on AI's contribution to humanity" essay.pdf` sends one short request (no agent loop, no tool list, hidden "thinking" switched off), then builds the file. Measured: **a 3-page essay in ~1,500 tokens and 14 s**, versus ~42,000 through Claude Free. Page counts are fitted exactly by adjusting the text size slightly (`claude-make --pages 3`), at no token cost. Claude Free uses it by itself for standalone documents (~15,000 tokens).
 - **Documents in a few steps.** Asked for a PDF, Word file, slides or a spreadsheet, the free AI writes the content once as simple Markdown and runs `claude-make`, which builds the finished file (clean styling, page or slide count reported). No checking fonts or installed tools first, no safety checks. Measured (Claude Free, auto mode): a **3-page PDF** in 6 steps, 28 s, ~48K tokens sent (81% cached), 0 safety checks; a **6-slide PowerPoint** with speaker notes in 4 steps, 14 s. Before, a similar PDF request used ~242K tokens and never produced the file.
 - **Code without waste.** The free AI is told to change files with Edit instead of rewriting them, and to write big files in parts, so a failed reply loses little. Measured: a tested Python to-do app in 4 steps, 30 s (only running the code is safety-checked).
 - **Project map:** `claude-free-map` writes a compact map of your project. Claude reads it only when needed, instead of opening files one by one.
@@ -322,6 +328,11 @@ Each command uses its own settings folder (`~/.claude-free`, `~/.claude-local`),
 ---
 
 ## Version history
+
+### Version 2.5: one-request documents and a token line after every task
+- **`claude-write`**: a whole document (PDF, Word, PowerPoint, Excel) from one cheap request. A 3-page essay: ~1,500 tokens in 14 s, versus ~42,000 through Claude Free. Claude Free uses it for standalone documents (~15,000 tokens, 0 safety checks).
+- **`claude-make --pages N`**: fits a PDF to exactly N pages by adjusting the text size (9.5–12.5 pt), with no extra AI request.
+- **🧾 A line after every task** in Claude Free and Offline: tokens sent, new vs from cache, written, steps, safety checks and time.
 
 ### Version 2.4: smart token saving, documents and "When Pro runs out"
 **Measured on real tasks (Claude Free, auto mode):** "Create a 3-page PDF essay" went from ~242K tokens sent with no PDF at all to **~42K sent, ~9.6K new, 0 safety checks, a finished 3-page PDF in 30 s**. A screenshot question's image step went from 7,488 to **277** new tokens.

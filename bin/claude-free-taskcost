@@ -1,0 +1,113 @@
+#!/usr/bin/env python3
+"""One line after every task in Claude Free / Offline: how many tokens the task used.
+
+Runs as a Claude Code "Stop" hook (set up by the installer). It reads the usage log written by the
+local translator, so it counts every request of the task: Claude's steps, safety checks and
+background jobs. Nothing is sent anywhere.
+
+    🧾 Task: 42,325 tokens sent (9,557 new · 77% from cache) · 2,158 written · 5 steps · 30 s
+"""
+import datetime as dt
+import json
+import os
+import re
+import sys
+import time
+
+LOG = os.path.expanduser("~/.claude-free/usage.log")
+
+
+def task_span(transcript):
+    """(start, end): the user's latest typed message, and the conversation's latest entry."""
+    last = newest = None
+    try:
+        with open(transcript) as f:
+            for line in f:
+                m = re.search(r'"timestamp":\s*"([^"]+)"', line)
+                if m:
+                    try:
+                        newest = dt.datetime.fromisoformat(m.group(1).replace("Z", "+00:00")).astimezone()
+                    except ValueError:
+                        pass
+                if '"type":"user"' not in line.replace(" ", ""):
+                    continue
+                try:
+                    r = json.loads(line)
+                except Exception:
+                    continue
+                if r.get("isMeta"):
+                    continue
+                c = (r.get("message") or {}).get("content")
+                typed = isinstance(c, str) or (isinstance(c, list) and c and
+                                               not any(isinstance(x, dict) and x.get("type") == "tool_result" for x in c))
+                if typed and r.get("timestamp"):
+                    last = dt.datetime.fromisoformat(r["timestamp"].replace("Z", "+00:00")).astimezone()
+    except OSError:
+        pass
+    return last, newest
+
+
+def rows_between(start, end):
+    out = []
+    try:
+        size = os.path.getsize(LOG)
+        with open(LOG, "rb") as f:
+            f.seek(max(0, size - 2_000_000))
+            data = f.read().decode("utf-8", "replace").splitlines()
+    except OSError:
+        return out
+    since = start.replace(tzinfo=None).strftime("%Y-%m-%dT%H:%M:%S")
+    until = end.replace(tzinfo=None).strftime("%Y-%m-%dT%H:%M:%S")
+    for line in data:
+        m = re.match(r'\{"t": "([^"]+)"', line)
+        if not m or m.group(1) < since or m.group(1) > until:
+            continue
+        try:
+            out.append(json.loads(line))
+        except Exception:
+            pass
+    return out
+
+
+def fmt(n):
+    return f"{n:,}"
+
+
+def main():
+    try:
+        info = json.load(sys.stdin)
+    except Exception:
+        info = {}
+    if info.get("stop_hook_active"):
+        return
+    start, newest = task_span(info.get("transcript_path") or "")
+    if not start:
+        return
+    time.sleep(0.6)   # let the translator finish writing the last line
+    end = max(newest or start, start) + dt.timedelta(seconds=3)
+    rows = [r for r in rows_between(start, end) if r.get("ok")]
+    if not rows:
+        return
+    sent = sum(r.get("in", 0) for r in rows)
+    cached = sum(r.get("cached", 0) for r in rows)
+    written = sum(r.get("out", 0) for r in rows)
+    steps = sum(1 for r in rows if r.get("in", 0) >= 1000 and r.get("kind") != "check")
+    checks = sum(1 for r in rows if r.get("kind") == "check")
+    secs = int(((newest or start) - start).total_seconds())
+    took = f"{secs // 60} min {secs % 60:02d} s" if secs >= 60 else f"{secs} s"
+    parts = [f"🧾 Task: {fmt(sent)} tokens sent"]
+    if cached:
+        parts[0] += f" ({fmt(sent - cached)} new · {round(100 * cached / sent)}% from cache)"
+    parts.append(f"{fmt(written)} written")
+    parts.append(f"{steps} step{'s' if steps != 1 else ''}")
+    if checks:
+        parts.append(f"{checks} safety check{'s' if checks != 1 else ''}")
+    parts.append(took)
+    print(json.dumps({"systemMessage": " · ".join(parts)}))
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception:
+        pass   # never get in the way of Claude

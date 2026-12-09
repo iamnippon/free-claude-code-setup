@@ -175,6 +175,10 @@ for src, dst, hud in (("claude-free-settings.json", free_dir, True), ("claude-lo
             extra.append(d)
     if "Grinding XP" in json.dumps(cur.get("spinnerVerbs", {})):   # our v2.0 words -> new spooky set
         cur["spinnerVerbs"] = new["spinnerVerbs"]
+    # one line after every task: how many tokens it used (Stop hook; yours are kept)
+    stop = cur.setdefault("hooks", {}).setdefault("Stop", [])
+    if not any("claude-free-taskcost" in h.get("command", "") for e in stop for h in e.get("hooks", [])):
+        stop.append({"hooks": [{"type": "command", "command": os.path.join(bin_dir, "claude-free-taskcost"), "timeout": 10}]})
     if hud and "statusLine" not in cur:
         cur["statusLine"] = {"type": "command", "command": os.path.join(bin_dir, "claude-free-statusline"), "padding": 0}
     json.dump(cur, open(path, "w"), indent=2)
@@ -195,7 +199,7 @@ install -m 755 "$REPO_DIR"/bin/claude-launcher "$REPO_DIR"/bin/claude-launcher-g
   "$REPO_DIR"/bin/claude-free-usage "$REPO_DIR"/bin/claude-free-statusline "$REPO_DIR"/bin/claude-free-keys \
   "$REPO_DIR"/bin/claude-free-service "$REPO_DIR"/bin/claude-free-splash \
   "$REPO_DIR"/bin/claude-free-map "$REPO_DIR"/bin/claude-continue "$REPO_DIR"/bin/claude-peek \
-  "$REPO_DIR"/bin/claude-make "$BIN/"
+  "$REPO_DIR"/bin/claude-make "$REPO_DIR"/bin/claude-write "$REPO_DIR"/bin/claude-free-taskcost "$BIN/"
 # "read files cheaply" tips for Free and Offline (a marked block in their CLAUDE.md; your own text is kept)
 for D in "$KEY_DIR" "$LOCAL_DIR"; do
   "$PY" - "$REPO_DIR/config/reading-tips.md" "$D/CLAUDE.md" <<'PY'

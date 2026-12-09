@@ -60,12 +60,17 @@ jobs:
           ~/.local/bin/claude-peek t.pptx | grep -q "Slide two"
           ! ~/.local/bin/claude-make t.md /tmp/x.pdf
           CLAUDE_MAKE_PDF_ENGINE=weasyprint ~/.local/bin/claude-make t.md t-w.pdf   # no-browser path (Windows/WSL)
+          CLAUDE_MAKE_PDF_ENGINE=weasyprint ~/.local/bin/claude-make t.md t-fit.pdf --pages 1
+          ~/.local/bin/claude-write --help | head -3
+          echo '{}' | ~/.local/bin/claude-free-taskcost
           python3 - <<'PY'
           import json, os, sys
           d = json.load(open(os.path.expanduser("~/.claude-free/settings.json")))["permissions"]
           dirs = d.get("additionalDirectories", [])
           print("readable system folders:", dirs)
           assert "Bash(claude-make:*)" in d["allow"] and "Bash(claude-peek:*)" in d["allow"]
+          s = json.load(open(os.path.expanduser("~/.claude-free/settings.json")))
+          assert any("claude-free-taskcost" in h["command"] for e in s["hooks"]["Stop"] for h in e["hooks"]), "no token line hook"
           assert not any(x in dirs for x in ("/usr/local", "/opt/homebrew", "/Applications")), "writable folder added"
           # folders are only added where the user cannot write (on CI runners /opt is writable, so none may be added)
           assert not any(os.access(x, os.W_OK) for x in dirs), "a writable folder was added"

@@ -10,6 +10,9 @@
 - Avoid `for`/`while` loops and `python -c` just to inspect things: each one needs a slow safety check. Use one plain command with several arguments instead.
 
 # Making documents (PDF, Word, PowerPoint, Excel, ...)
+- A standalone document that does not need this project's files (essay, letter, report, slides, budget):
+  run `claude-write "<the user's request>" name.pdf` (or .docx .pptx .xlsx) and reply with its result line.
+  It writes and builds it in one cheap request and fits page counts. Otherwise use claude-make as below.
 - Write the content as ONE Markdown file (or HTML with its own <style> for a special design), then run
   `claude-make source.md output.pdf` (also .docx .pptx .xlsx .odt .odp .ods .html .png). It runs at once and reports
   pages/slides, so you can adjust the length. Do not inspect fonts or installed tools first: claude-make handles that.

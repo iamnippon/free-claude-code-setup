@@ -30,6 +30,7 @@
     "allow": [
       "Bash(claude-peek:*)",
       "Bash(claude-make:*)",
+      "Bash(claude-write:*)",
       "Bash(pdfinfo:*)",
       "Bash(file:*)",
       "Bash(stat:*)",

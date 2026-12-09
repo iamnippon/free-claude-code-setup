@@ -1,0 +1,153 @@
+#!/usr/bin/env python3
+"""Write a document with ONE request to the free AI, then build it with claude-make. About 10x fewer
+tokens than asking Claude Free, because there is no agent loop, tool list or long instructions.
+
+    claude-write "3-page essay on AI's contribution to humanity" essay.pdf
+    claude-write "cover letter for a junior web developer job" letter.docx
+    claude-write "8 slides introducing our bakery to investors" pitch.pptx
+    claude-write "monthly budget for a student, with formulas explained" budget.xlsx
+
+Output types: .pdf .docx .odt .pptx .odp .xlsx .ods .html .md
+The Markdown source is saved next to it (edit it and run claude-make to rebuild).
+If you asked for a number of pages and the PDF is off, it asks the AI once more to fix the length.
+Uses Claude Free's translator (your free providers). For private material use Claude Pro or Offline instead.
+"""
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+import urllib.request
+
+PROXY = "http://127.0.0.1:4000/v1/messages"
+KEY_FILE = os.path.expanduser("~/.claude-free/proxy-key")
+REGISTRY = os.path.expanduser("~/.claude-free/made-files.txt")
+WORDS_PER_PAGE = 360        # measured: A4 page in claude-make's style, with headings and lists
+MAKE = os.path.join(os.path.dirname(os.path.realpath(__file__)), "claude-make")
+
+GUIDE = {
+    "doc": ("Write the document in Markdown: one # title, ## section headings, short paragraphs, bullet lists or "
+            "| tables | where they help. Do not add page breaks: the layout is done automatically."),
+    "slides": ("Write the slides in Markdown: the first slide is '# Title' with one subtitle line. Every other slide "
+               "starts with '## Slide title', then 3-5 short bullet points (under 12 words each), then a line "
+               "'Notes: ...' with what the speaker should say."),
+    "sheet": ("Write the spreadsheet as Markdown tables: put '## Sheet name' before each table, a header row, "
+              "real values (numbers without units or currency signs in number columns)."),
+}
+
+
+def clean(text, kind):
+    """Page breaks are left to the layout (the AI tends to add them to force a page count)."""
+    if kind == "doc":
+        text = re.sub(r"(?m)^\s*\\(?:pagebreak|newpage)\s*$\n?", "", text)
+    return text.strip()
+
+
+def kind_of(ext):
+    return "slides" if ext in (".pptx", ".odp") else "sheet" if ext in (".xlsx", ".ods") else "doc"
+
+
+def ask(messages, max_tokens=12000):
+    key = open(KEY_FILE).read().strip()
+    body = json.dumps({"model": "auto", "max_tokens": max_tokens, "messages": messages,
+                       "thinking": {"type": "disabled"},   # writing needs no hidden reasoning: ~6x fewer tokens
+                       "system": ("You are a professional writer. Reply with ONLY the finished document in Markdown: "
+                                  "no introduction, no comments, no code fences around it. Write in the language of "
+                                  "the request. Be accurate; do not invent statistics or quotes.")}).encode()
+    req = urllib.request.Request(PROXY, data=body, headers={"x-api-key": key, "content-type": "application/json",
+                                                            "anthropic-version": "2023-06-01"})
+    for attempt in range(3):
+        try:
+            with urllib.request.urlopen(req, timeout=600) as r:
+                d = json.load(r)
+            text = "".join(b.get("text", "") for b in d.get("content", []) if b.get("type") == "text").strip()
+            text = re.sub(r"^```(?:markdown|md)?\s*\n|\n```\s*$", "", text)
+            u = d.get("usage", {})
+            return text, u.get("input_tokens", 0) + u.get("cache_read_input_tokens", 0), u.get("output_tokens", 0)
+        except Exception as e:
+            if attempt == 2:
+                sys.exit(f"claude-write: the free AI did not answer ({e}). Is the translator running? Try: claude-free-service restart")
+            time.sleep(3)
+
+
+def free_name(path):
+    """path, or path-2, -3 ... if a file you made yourself is already there."""
+    made = open(REGISTRY).read().splitlines() if os.path.exists(REGISTRY) else []
+    base, ext = os.path.splitext(path)
+    n = 2
+    while os.path.exists(path) and os.path.realpath(path) not in made:
+        path, n = f"{base}-{n}{ext}", n + 1
+    return path
+
+
+def remember(path):
+    os.makedirs(os.path.dirname(REGISTRY), exist_ok=True)
+    made = open(REGISTRY).read().splitlines() if os.path.exists(REGISTRY) else []
+    if os.path.realpath(path) not in made:
+        with open(REGISTRY, "a") as f:
+            f.write(os.path.realpath(path) + "\n")
+
+
+def build(src, out, pages=None):
+    r = subprocess.run([MAKE, src, out] + (["--pages", str(pages)] if pages else []), capture_output=True, text=True)
+    msg = (r.stdout + r.stderr).strip().splitlines()
+    return r.returncode == 0, (msg[-1] if msg else "")
+
+
+def main():
+    args = sys.argv[1:]
+    if len(args) != 2 or {"-h", "--help"} & set(args):
+        print(__doc__)
+        sys.exit(0 if {"-h", "--help"} & set(args) else 1)
+    request, out = args
+    ext = os.path.splitext(out)[1].lower()
+    if ext not in (".pdf", ".docx", ".odt", ".pptx", ".odp", ".xlsx", ".ods", ".html", ".md"):
+        sys.exit("claude-write: the output must end in .pdf .docx .odt .pptx .odp .xlsx .ods .html or .md")
+    here = os.path.realpath(os.getcwd())
+    if not (os.path.realpath(out) + os.sep).startswith(here + os.sep):
+        sys.exit("claude-write: the output must be inside the current folder.")
+    kind = kind_of(ext)
+    pages = re.search(r"(\d+)[\s-]*pages?\b", request, re.I)
+    want = int(pages.group(1)) if pages else None
+    length = f" Length: about {want * WORDS_PER_PAGE} words in total (it must fill {want} A4 pages)." if want and kind == "doc" else ""
+    prompt = f"Request: {request}\n\n{GUIDE[kind]}{length}"
+    t0 = time.time()
+    print("✍  Writing with the free AI (one request) …", file=sys.stderr)
+    messages = [{"role": "user", "content": prompt}]
+    text, sent, written = ask(messages)
+    text = clean(text, kind)
+    if len(text) < 50:
+        sys.exit("claude-write: the AI's answer was empty. Try again in a minute.")
+    src = out if ext == ".md" else free_name(os.path.splitext(out)[0] + ".md")
+    open(src, "w").write(text + "\n")
+    remember(src)
+    calls, result = 1, f"Saved {src}"
+    if ext != ".md":
+        fit = want if (want and ext == ".pdf") else None
+        ok, result = build(src, out, fit)
+        if not ok:
+            sys.exit(f"claude-write: {result}")
+        got = re.search(r": (\d+) pages", result)
+        if want and ext == ".pdf" and got and int(got.group(1)) != want:
+            n = int(got.group(1))
+            words = len(re.findall(r"\w+", text))
+            target = int(words * want / n)
+            fix = f"{'shorter' if n > want else 'longer'}: about {target} words in total (it is {words} now), so it fits exactly {want} A4 pages"
+            print(f"↻  {result.split(': ', 1)[-1]}. Asking once more to make it {fix} …", file=sys.stderr)
+            messages += [{"role": "assistant", "content": text},
+                         {"role": "user", "content": f"It came out as {n} pages. Rewrite the whole document {fix}. "
+                                                     "Same structure and quality; reply with only the Markdown."}]
+            text2, s2, w2 = ask(messages)
+            text2 = clean(text2, kind)
+            if len(text2) > 50:
+                open(src, "w").write(text2 + "\n")
+                sent, written, calls = sent + s2, written + w2, 2
+                ok, result = build(src, out, fit)
+    print(result)
+    print(f"🧾 Task: {sent:,} tokens sent · {written:,} written · {calls} request{'s' if calls > 1 else ''} · "
+          f"{int(time.time() - t0)} s")
+
+
+if __name__ == "__main__":
+    main()
