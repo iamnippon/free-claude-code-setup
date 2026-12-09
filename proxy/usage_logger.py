@@ -391,6 +391,29 @@ async def _text_instead_of_pictures(messages):
             f"the second read sends the real pictures.]"}]
 
 
+_CWD_RE = re.compile(r"((?:CWD|Primary working directory): )(/[^\n]* [^\n]*)")
+
+
+def _hide_spaced_cwd(data):
+    """Offline (small local models): when the project folder's path has a space ("Final Doc"), the model copies it
+    into commands without quotes and they break. Show it "." instead; Claude Code's tools accept relative paths."""
+    def fix(text):
+        return _CWD_RE.sub(lambda m: m.group(1) + ". (the current folder: write paths relative to it, e.g. ./src/App.java)", text)
+    sysp = data.get("system")
+    if isinstance(sysp, str):
+        data["system"] = fix(sysp)
+    for part in sysp if isinstance(sysp, list) else []:
+        if isinstance(part, dict) and isinstance(part.get("text"), str):
+            part["text"] = fix(part["text"])
+    for msg in (data.get("messages") or [])[:2]:
+        c = msg.get("content") if isinstance(msg, dict) else None
+        if isinstance(c, str):
+            msg["content"] = fix(c)
+        for part in c if isinstance(c, list) else []:
+            if isinstance(part, dict) and part.get("type") == "text" and isinstance(part.get("text"), str):
+                part["text"] = fix(part["text"])
+
+
 class UsageLogger(CustomLogger):
     async def async_pre_call_hook(self, user_api_key_dict, cache, data, call_type):
         try:
@@ -407,6 +430,7 @@ class UsageLogger(CustomLogger):
                 # Offline models on this CPU: hidden thinking takes minutes, so switch it off.
                 data["thinking"] = {"type": "disabled"}
                 data.pop("output_config", None)
+                _hide_spaced_cwd(data)
         except Exception:
             pass
         return data

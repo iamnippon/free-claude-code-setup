@@ -76,7 +76,7 @@ jobs:
           l = json.load(open(os.path.expanduser("~/.claude-local/settings.json")))
           assert l["permissions"].get("defaultMode") == "default", "Offline should start in ask-me mode"
           assert "Bash(javac -version)" in l["permissions"]["allow"]
-          assert any("claude-free-fixpath" in h["command"] for e in l["hooks"]["PreToolUse"] for h in e["hooks"]), "no path fixer"
+          assert any("claude-free-fixpath" in h["command"] for e in s["hooks"]["PreToolUse"] for h in e["hooks"]), "no path fixer"
           assert not any(x in dirs for x in ("/usr/local", "/opt/homebrew", "/Applications")), "writable folder added"
           # folders are only added where the user cannot write (on CI runners /opt is writable, so none may be added)
           assert not any(os.access(x, os.W_OK) for x in dirs), "a writable folder was added"

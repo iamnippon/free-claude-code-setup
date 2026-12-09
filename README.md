@@ -177,7 +177,7 @@ Claude opens in a dark **Claude Game** terminal (your normal terminal profile is
 
 While it works, Claude says things like *Summoning…*, *Opening the third eye…*, *Raising dead code…* or *Fighting the boss…*
 
-**After every task** Claude Free and Offline show one line with what the task cost, for example:
+**After every task** Claude Free shows one line with what the task cost, for example:
 
 > 🧾 Task: 15,000 tokens sent (7,768 new · 48% from cache) · 1,724 written · 3 steps · 41 s
 
@@ -330,16 +330,18 @@ Each command uses its own settings folder (`~/.claude-free`, `~/.claude-local`),
 ## Version history
 
 ### Unreleased: permission modes for Free and Offline
-- **Offline starts in "ask me" mode.** Auto mode's safety check sends ~30,000 tokens to the AI before a command runs; a small model on the CPU can't read that in time, so commands failed with "local-qwen is temporarily unavailable (timed out)". Now Offline asks you instead, with 0 checks. Pre-allowed commands still run at once.
+- **Offline starts in "ask me" mode.** Auto mode's safety check sends ~30,000 tokens to the AI before a command runs; a small model on the CPU can't read that in time, so commands failed with "local-qwen is temporarily unavailable (timed out)". Now Offline asks you instead, with 0 checks. Pre-allowed commands still run at once. The mode is given on the command line, so it stays even if Claude Code offers to make auto mode the default (`CLAUDE_LOCAL_PERMISSION_MODE=<mode>` changes it).
 - **Claude Free is ready for 15 January 2027.** From then on Claude Code checks auto mode actions only on Anthropic's servers, which free models can't use. From that date Claude Free starts in "ask me" mode by itself; allowed commands, reading and searching still run without asking. `CLAUDE_FREE_PERMISSION_MODE=auto claude-free` keeps auto mode while Claude Code allows it.
 - **More commands run without a check:** version checks for Java, Maven, Gradle, C/C++, Docker, Rust, .NET, PHP, Ruby, Kotlin, Flutter, Deno, Bun, Yarn and pnpm, plus `pip show`, `npm view`, `git remote -v` (72 in total).
-- **Folders with spaces in their name work.** Small models often write a folder like `Final Doc` without quotes, so the command broke or was blocked. A small hook now rewrites the project's own unquoted path to `.` before the command runs (it never approves anything).
-- **Tips:** the AI finds files with the built-in Glob and Grep (no command, no check) and quotes paths with spaces.
+- **Folders with spaces in their name work.** Small models often write a folder like `Final Doc` without quotes, so the command broke or was blocked. In Claude Free a small hook now rewrites the project's own unquoted path to `.` before the command runs (it never approves anything). Offline's minimal mode (prompts ~5× smaller) skips hooks, and its small model ignored written instructions, so there the local translator shows the folder to the model as `.` when its path has a space; the model then writes `./src/App.java`, which always works.
+- **Tips:** Claude Free finds files with the built-in Glob and Grep (no command, no check) and quotes paths with spaces.
+- **Offline no longer compacts every few steps.** Claude Code kept ~32,000 tokens free for the answer inside Offline's 32,768-token window, so even tiny conversations were summarised over and over ("Autocompact is thrashing"). Answers are now capped at 4,096 tokens. Measured on "in the folder find the java file, tell me what it is about" in a folder named `Final Doc`: before, it failed after 60 s (safety-check timeout); now **25 s, 3 requests, 4,112 tokens, correct answer**.
+- **Correction:** the 🧾 token line from version 2.5 works in Claude Free only, not Offline (Offline's minimal mode skips hooks; its tokens are free and unlimited anyway).
 
 ### Version 2.5: one-request documents and a token line after every task
 - **`claude-write`**: a whole document (PDF, Word, PowerPoint, Excel) from one cheap request. A 3-page essay: ~1,500 tokens in 14 s, versus ~42,000 through Claude Free. Claude Free uses it for standalone documents (~15,000 tokens, 0 safety checks).
 - **`claude-make --pages N`**: fits a PDF to exactly N pages by adjusting the text size (9.5–12.5 pt), with no extra AI request.
-- **🧾 A line after every task** in Claude Free and Offline: tokens sent, new vs from cache, written, steps, safety checks and time.
+- **🧾 A line after every task** in Claude Free: tokens sent, new vs from cache, written, steps, safety checks and time.
 
 ### Version 2.4: smart token saving, documents and "When Pro runs out"
 **Measured on real tasks (Claude Free, auto mode):** "Create a 3-page PDF essay" went from ~242K tokens sent with no PDF at all to **~42K sent, ~9.6K new, 0 safety checks, a finished 3-page PDF in 30 s**. A screenshot question's image step went from 7,488 to **277** new tokens.

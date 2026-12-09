@@ -179,12 +179,13 @@ for src, dst, hud in (("claude-free-settings.json", free_dir, True), ("claude-lo
             extra.append(d)
     if "Grinding XP" in json.dumps(cur.get("spinnerVerbs", {})):   # our v2.0 words -> new spooky set
         cur["spinnerVerbs"] = new["spinnerVerbs"]
-    # one line after every task: how many tokens it used (Stop hook; yours are kept)
-    stop = cur.setdefault("hooks", {}).setdefault("Stop", [])
+    # one line after every task: how many tokens it used (Stop hook; yours are kept).
+    # Only Claude Free: Offline runs with --bare (a much smaller prompt), which skips hooks.
+    stop = cur.setdefault("hooks", {}).setdefault("Stop", []) if hud else []
     if not any("claude-free-taskcost" in h.get("command", "") for e in stop for h in e.get("hooks", [])):
         stop.append({"hooks": [{"type": "command", "command": os.path.join(bin_dir, "claude-free-taskcost"), "timeout": 10}]})
     # fixes unquoted project paths with spaces before a command runs (small models get this wrong)
-    pre = cur["hooks"].setdefault("PreToolUse", [])
+    pre = cur["hooks"].setdefault("PreToolUse", []) if hud else []
     if not any("claude-free-fixpath" in h.get("command", "") for e in pre for h in e.get("hooks", [])):
         pre.append({"matcher": "Bash", "hooks": [{"type": "command", "command": os.path.join(bin_dir, "claude-free-fixpath"), "timeout": 5}]})
     if hud and "statusLine" not in cur:

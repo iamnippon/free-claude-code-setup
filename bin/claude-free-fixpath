@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""PreToolUse hook (Claude Free and Offline): fixes a common small-model mistake before a command runs.
+"""PreToolUse hook (Claude Free): fixes a common small-model mistake before a command runs.
 
 When the project folder has a space in its name ("Final Doc") and the AI writes that folder's full path
 without quotes, the shell splits it in two and the command fails or is blocked. This hook replaces the

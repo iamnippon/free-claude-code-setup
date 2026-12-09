@@ -50,14 +50,22 @@ Explain things simply: the user may not be technical.
 - `claude-write "request" out.ext` writes a document with one proxy request (`thinking` disabled, no tools), saves the
   Markdown next to it and runs `claude-make` (`--pages N` for PDFs when the request names a page count). Pre-allowed;
   output must be inside the current folder. `claude-make --pages N` fits PDFs by text size (9.5-12.5 pt).
+- Offline runs `claude --bare` (prompt ~5x smaller), which skips settings hooks and CLAUDE.md. Its shell function
+  passes `--permission-mode default` (wins over Claude Code's "make auto the default" offer, which rewrites
+  settings) and a one-line `--append-system-prompt` about relative and quoted paths.
+- Offline sets `CLAUDE_CODE_MAX_OUTPUT_TOKENS=4096`: otherwise Claude Code reserves its default output budget inside the
+  32,768-token window and autocompacts on almost every turn.
+- `_hide_spaced_cwd` in `usage_logger.py` (local-* models only): when the CWD / "Primary working directory" path
+  has a space, it is replaced with "." in the system prompt and first messages. The 2B model copied the full path
+  unquoted even when told not to; Claude Code's Read/Edit accept relative paths.
 - Permission modes: Offline settings have `permissions.defaultMode: "default"` (auto mode's ~30K-token check times
   out on a CPU model; the installer sets it only if the user has none). Claude Free's shell function adds
   `--permission-mode default` from 2027-01-15, when Claude Code's auto mode checks only on Anthropic's servers;
   `CLAUDE_FREE_PERMISSION_MODE=<mode>` overrides it, an explicit `--permission-mode` wins. Allow rules skip
   checks in every mode, so keep read-only commands in `permissions.allow`.
-- `claude-free-fixpath` is a PreToolUse hook (matcher Bash) in Free/Offline settings: it replaces the unquoted project
+- `claude-free-fixpath` is a PreToolUse hook (matcher Bash) in Claude Free settings: it replaces the unquoted project
   path (only when it contains a space) with `.` via `updatedInput`. It sets no permission decision.
-- `claude-free-taskcost` is a Stop hook in Free/Offline settings: it sums `usage.log` lines between the user's last
+- `claude-free-taskcost` is a Stop hook in Claude Free settings: it sums `usage.log` lines between the user's last
   message and the end of the task and shows "🧾 Task: … tokens sent …" (two sessions at the same time mix their totals).
 - `claude-free-map` writes `.claude/PROJECT_MAP.md` and a short pointer block in the project's `CLAUDE.md`.
 

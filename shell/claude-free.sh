@@ -10,6 +10,12 @@ _claude_splash() {
 }
 _claude_ollama() {
   local model="$1"; shift
+  # "Ask me" mode: auto mode's ~30K-token safety check times out on a model running on the CPU.
+  # Given on the command line so it wins over settings. CLAUDE_LOCAL_PERMISSION_MODE=<mode> changes it.
+  local extra=(--append-system-prompt "Work in the current folder with relative paths such as ./src/App.java, never the full path. Put any path with spaces in quotes. To find files: find . -name '*.java'")
+  local mode="${CLAUDE_LOCAL_PERMISSION_MODE:-default}"
+  case " $* " in *" --permission-mode"*) mode= ;; esac
+  [ -n "$mode" ] && extra+=(--permission-mode "$mode")
   _claude_splash local "$@"
   if ! curl -s -m 3 -o /dev/null http://127.0.0.1:4000/health/liveliness; then
     echo "Starting the local translator..." >&2; "$HOME/.local/bin/claude-free-service" start
@@ -18,6 +24,7 @@ _claude_ollama() {
   CLAUDE_CONFIG_DIR="$HOME/.claude-local" \
   CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 \
   CLAUDE_CODE_MAX_CONTEXT_TOKENS=32768 \
+  CLAUDE_CODE_MAX_OUTPUT_TOKENS=4096 \
   API_TIMEOUT_MS=1800000 \
   ANTHROPIC_BASE_URL=http://127.0.0.1:4000 \
   ANTHROPIC_AUTH_TOKEN= \
@@ -26,7 +33,7 @@ _claude_ollama() {
   ANTHROPIC_DEFAULT_SONNET_MODEL="$model" \
   ANTHROPIC_DEFAULT_HAIKU_MODEL="$model" \
   CLAUDE_CODE_SUBAGENT_MODEL="$model" \
-  claude --bare --tools Read,Edit,Write,Bash --model "$model" "$@"
+  claude --bare --tools Read,Edit,Write,Bash --model "$model" "${extra[@]}" "$@"
 }
 claude-local()     { _claude_ollama local-qwen "$@"; }     # qwen3.5:2b - small and quick; best for small edits and questions
 claude-local-big() { _claude_ollama local-gpt-oss "$@"; }  # gpt-oss:20b - slower, ~14 GB RAM

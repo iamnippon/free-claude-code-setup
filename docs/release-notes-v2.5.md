@@ -20,7 +20,7 @@ Works for PDF, Word, PowerPoint, Excel and OpenDocument.
 `claude-make essay.md essay.pdf --pages 3` fits a PDF to exactly 3 well-filled pages by adjusting the text size a little (9.5–12.5 pt). `claude-write` uses it automatically when you ask for a number of pages.
 
 ### 🧾 A line after every task
-Claude Free and Offline now show what each task cost, as soon as it finishes:
+Claude Free now shows what each task cost, as soon as it finishes:
 
 > 🧾 Task: 15,000 tokens sent (7,768 new · 48% from cache) · 1,724 written · 3 steps · 41 s
 
