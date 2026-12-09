@@ -47,6 +47,8 @@ def _write(kwargs, ok, response_obj=None):
                 _mark_used_up(slo.get("custom_llm_provider") or "", slo.get("model_group") or "")
         if not ok:
             _mark_busy(slo.get("model_group") or "", err)
+        else:
+            _mark_ok(slo.get("model_group") or "")
         line = {
             "t": time.strftime("%Y-%m-%dT%H:%M:%S"),
             "group": slo.get("model_group") or "",
@@ -133,14 +135,26 @@ def _mark_used_up(provider, group):
         pass
 
 
-BUSY_SECONDS = 60
-_busy_until = {}            # model group -> time it may be tried again (after "busy"/overloaded/timeout)
+# A model that fails (busy, overloaded, server error, timeout) is skipped by "auto" for a while: 1 minute after
+# the first failure, then 2, 4, 8, up to 15 minutes while it keeps failing. Its first success resets this.
+# Staying on the stand-in model also keeps that model's prompt cache warm.
+BUSY_FIRST, BUSY_MAX = 60, 15 * 60
+_busy_until = {}            # model group -> time it may be tried again
+_strikes = {}               # model group -> failures in a row
+_FAIL_SIGNS = ("500", "502", "503", "504", "529", "408", "429", "Timeout", "ServiceUnavailable", "Overloaded", "InternalServerError")
 
 
 def _mark_busy(group, err):
-    if group and any(x in err for x in ("503", "529", "502", "504", "408", "Timeout", "ServiceUnavailable", "Overloaded", "429")) \
-            and "daily-limit" not in err:
-        _busy_until[group] = time.time() + BUSY_SECONDS
+    if not group or "daily-limit" in err or "RouterRateLimitError" in err:   # the router's own cooldown is not a new failure
+        return
+    if any(x in err for x in _FAIL_SIGNS):
+        _strikes[group] = _strikes.get(group, 0) + 1
+        _busy_until[group] = time.time() + min(BUSY_MAX, BUSY_FIRST * 2 ** (_strikes[group] - 1))
+
+
+def _mark_ok(group):
+    _strikes.pop(group, None)
+    _busy_until.pop(group, None)
 
 
 def _available(name, used_up):

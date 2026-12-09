@@ -36,7 +36,8 @@ Explain things simply: the user may not be technical.
 - Text instead of pictures: on the FIRST `Read` of an image/PDF file, `usage_logger.py` replaces the picture
   tool_result with OCR (tesseract) / pdftotext text when the file has enough text; later reads of the same file pass
   the picture through, and so does the first read of a file the model already ran `claude-peek` on. Pasted chat images are untouched. Disable with `CLAUDE_FREE_OCR_FIRST=0` (proxy env).
-- Busy handling: `num_retries: 0`; a group that fails with 503/429/408/timeout is skipped by `auto` for 60 s.
+- Busy handling: `num_retries: 0`; a group that fails with 500/502/503/504/529/429/408/timeout is skipped by `auto`
+  for 1, 2, 4, 8 ... up to 15 minutes while it keeps failing (reset by a success; the router's own cooldown is ignored).
 - `claude-make SOURCE OUTPUT` builds documents (PDF/PNG via Chrome or LibreOffice; docx/pptx/xlsx via python-docx,
   python-pptx, openpyxl in `~/.local/share/claude-free-tools/venv`; odt/odp/ods/rtf via LibreOffice). It writes only
   document types inside the current/source folder and only replaces files listed in `~/.claude-free/made-files.txt`.
