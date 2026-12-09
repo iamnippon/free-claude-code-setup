@@ -241,7 +241,7 @@ def open_terminal(folder, title, cmd):
     activate
     set t to do script "bash -ic " & quoted form of "{esc}"
     set custom title of t to "{title}"
-    set background color of t to {{2827, 2570, 6682}}
+    set background color of t to {{1285, 1028, 2313}}
     set normal text color of t to {{59624, 59110, 65535}}
     set bold text color of t to {{65535, 65535, 65535}}
     set cursor color of t to {{65535, 53713, 26214}}

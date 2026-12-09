@@ -137,6 +137,8 @@ for src, dst, hud in (("claude-free-settings.json", free_dir, True), ("claude-lo
     for k in ("spinnerVerbs", "spinnerTipsEnabled", "env"):
         if k in new and k not in cur:
             cur[k] = new[k]
+    if "Grinding XP" in json.dumps(cur.get("spinnerVerbs", {})):   # our v2.0 words -> new spooky set
+        cur["spinnerVerbs"] = new["spinnerVerbs"]
     if hud and "statusLine" not in cur:
         cur["statusLine"] = {"type": "command", "command": os.path.join(bin_dir, "claude-free-statusline"), "padding": 0}
     json.dump(cur, open(path, "w"), indent=2)
@@ -155,7 +157,7 @@ say "Adding commands and the Claude Launcher app"
 mkdir -p "$BIN" "$HOME/.config/claude-free" "$HOME/.local/share/applications" "$HOME/.local/share/icons"
 install -m 755 "$REPO_DIR"/bin/claude-launcher "$REPO_DIR"/bin/claude-launcher-game "$REPO_DIR"/bin/claude-launcher-classic \
   "$REPO_DIR"/bin/claude-free-usage "$REPO_DIR"/bin/claude-free-statusline "$REPO_DIR"/bin/claude-free-keys \
-  "$REPO_DIR"/bin/claude-free-service "$BIN/"
+  "$REPO_DIR"/bin/claude-free-service "$REPO_DIR"/bin/claude-free-splash "$BIN/"
 mkdir -p "$HOME/.config/claude-launcher"
 cp "$REPO_DIR/shell/claude-free.sh" "$HOME/.config/claude-free/claude-free.sh"
 if [[ "$IS_MAC" == 1 ]]; then
@@ -234,9 +236,9 @@ if [[ "$TEST" != 1 ]] && command -v gnome-terminal >/dev/null && command -v gset
   P="org.gnome.Terminal.Legacy.Profile:/org/gnome/terminal/legacy/profiles:/:$UUID/"
   gsettings set "$P" visible-name 'Claude Game'
   gsettings set "$P" use-theme-colors false
-  gsettings set "$P" background-color '#0b0a1a'
+  gsettings set "$P" background-color '#050409'
   gsettings set "$P" foreground-color '#e8e6ff'
-  gsettings set "$P" palette "['#1b1836', '#ff5c7a', '#39ff88', '#ffd166', '#5c8cff', '#b48cff', '#3ad7ff', '#cfc9ff', '#4a4480', '#ff8fa3', '#7dffb0', '#ffe29a', '#8fb0ff', '#d2b8ff', '#8ae8ff', '#ffffff']"
+  gsettings set "$P" palette "['#1b1836', '#ff2a4d', '#39ff88', '#ffd166', '#5c8cff', '#b48cff', '#3ad7ff', '#cfc9ff', '#4a4480', '#ff8fa3', '#7dffb0', '#ffe29a', '#8fb0ff', '#d2b8ff', '#8ae8ff', '#ffffff']"
   gsettings set "$P" bold-is-bright true
   gsettings set "$P" cursor-colors-set true
   gsettings set "$P" cursor-background-color '#ffd166'

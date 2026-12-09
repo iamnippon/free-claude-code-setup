@@ -160,7 +160,11 @@ Green means online (with its answer time), yellow means busy or slow, red means 
 
 ### The game terminal
 
-Claude opens in a neon **Claude Game** terminal (your normal terminal profile is not changed). The bar at the bottom is your **HUD**:
+Every start begins with a short animated intro: a glowing AI eye made of characters opens, looks around and blinks (crimson for Claude Free, cyan for Offline). Press any key to skip it, or turn it off with `export CLAUDE_FREE_SPLASH=0`.
+
+![Animated ASCII eye intro](docs/screenshots/splash.png)
+
+Claude opens in a dark **Claude Game** terminal (your normal terminal profile is not changed). The bar at the bottom is your **HUD**:
 
 ![Claude Free in the game terminal](docs/screenshots/terminal.png)
 
@@ -172,7 +176,7 @@ Claude opens in a neon **Claude Game** terminal (your normal terminal profile is
 | ⚠ **… busy · switching player** | One AI is busy; the next one is taking over |
 | ⚡ **ENERGY ███████░░░ 4.1M** | Munito tokens left today (green → yellow → red) |
 
-While it works, Claude says things like *Leveling up…*, *Casting spell…* or *Defeating bugs…*
+While it works, Claude says things like *Summoning…*, *Opening the third eye…*, *Raising dead code…* or *Fighting the boss…*
 
 ### Or in a terminal
 
@@ -280,6 +284,10 @@ Each command uses its own settings folder (`~/.claude-free`, `~/.claude-local`),
 ---
 
 ## Version history
+
+### Version 2.3: spooky game intro
+- Animated ASCII-art intro: a glowing AI eye opens, looks around and blinks before Claude starts. Crimson for Claude Free, cyan for Offline. Any key skips it; `CLAUDE_FREE_SPLASH=0` turns it off.
+- Darker, spookier terminal colours and new "thinking" words (*Summoning…*, *Opening the third eye…*, *Raising dead code…*).
 
 ### Version 2.2: macOS support
 - Runs **directly on macOS 13+** with the same single install line. On a Mac the installer sets up Homebrew, a login service for the translator, a *Claude Launcher* app (find it with Spotlight) and fast offline mode with Ollama.

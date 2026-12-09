@@ -1,8 +1,16 @@
 # >>> claude-local >>>  (Claude Code offline on Ollama; keeps Pro login separate)
 # Fast mode: --bare + few tools (~1,200-token requests instead of ~20,000) and thinking
 # switched off by the local translator. First reply ~1-2 min instead of ~45 min.
+# Animated intro (glowing ASCII eye, ~3 s, any key skips). Off: export CLAUDE_FREE_SPLASH=0
+_claude_splash() {
+  local theme="$1"; shift
+  case " $* " in *" -p "*|*" --print "*) return 0 ;; esac
+  [ -t 1 ] && [ -x "$HOME/.local/bin/claude-free-splash" ] && "$HOME/.local/bin/claude-free-splash" "$theme"
+  return 0
+}
 _claude_ollama() {
   local model="$1"; shift
+  _claude_splash local "$@"
   if ! curl -s -m 3 -o /dev/null http://127.0.0.1:4000/health/liveliness; then
     echo "Starting the local translator..." >&2; "$HOME/.local/bin/claude-free-service" start
     for i in $(seq 1 30); do curl -s -m 2 -o /dev/null http://127.0.0.1:4000/health/liveliness && break; sleep 2; done
@@ -43,6 +51,7 @@ claude-free() {
     echo "Translator not running; starting it..." >&2; "$HOME/.local/bin/claude-free-service" start
     for i in $(seq 1 30); do curl -s -m 2 -o /dev/null http://127.0.0.1:4000/health/liveliness && break; sleep 2; done
   fi
+  _claude_splash free "$@"
   _claude_free_env http://127.0.0.1:4000 "${CLAUDE_FREE_MODEL:-auto}" "${CLAUDE_FREE_FAST_MODEL:-auto-fast}" "$(cat "$HOME/.claude-free/proxy-key")" "$@"
 }
 claude-free-direct() {
