@@ -1,0 +1,48 @@
+#!/usr/bin/env python3
+"""PreToolUse hook (Claude Free and Offline): fixes a common small-model mistake before a command runs.
+
+When the project folder has a space in its name ("Final Doc") and the AI writes that folder's full path
+without quotes, the shell splits it in two and the command fails or is blocked. This hook replaces the
+unquoted project path with "." (the same folder), so `ls -la /home/me/Final Doc/src` becomes `ls -la ./src`.
+It only rewrites the command; it never approves anything, so all permission checks still apply.
+"""
+import json
+import re
+import sys
+
+
+def fix(cmd, cwd):
+    if " " not in cwd or cwd not in cmd:
+        return cmd
+    out, i = [], 0
+    pat = re.compile(re.escape(cwd) + r"(?=/|\s|$|;|&|\|)")
+    for m in pat.finditer(cmd):
+        before = cmd[:m.start()]
+        quoted = before.count('"') % 2 == 1 or before.count("'") % 2 == 1
+        out.append(cmd[i:m.start()])
+        out.append(cmd[m.start():m.end()] if quoted else ".")
+        i = m.end()
+    out.append(cmd[i:])
+    return "".join(out)
+
+
+def main():
+    try:
+        data = json.load(sys.stdin)
+    except Exception:
+        return
+    if data.get("tool_name") != "Bash":
+        return
+    inp = dict(data.get("tool_input") or {})
+    cmd, cwd = inp.get("command", ""), (data.get("cwd") or "").rstrip("/")
+    new = fix(cmd, cwd)
+    if new != cmd:
+        inp["command"] = new
+        print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "updatedInput": inp}}))
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception:
+        pass   # never get in the way

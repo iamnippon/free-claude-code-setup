@@ -63,6 +63,8 @@ jobs:
           CLAUDE_MAKE_PDF_ENGINE=weasyprint ~/.local/bin/claude-make t.md t-fit.pdf --pages 1
           ~/.local/bin/claude-write --help | head -3
           echo '{}' | ~/.local/bin/claude-free-taskcost
+          out=$(echo '{"tool_name":"Bash","cwd":"/x/My Docs","tool_input":{"command":"ls /x/My Docs/src"}}' | ~/.local/bin/claude-free-fixpath)
+          echo "$out" | grep -q '"ls ./src"' || { echo "path fixer failed: $out"; exit 1; }
           python3 - <<'PY'
           import json, os, sys
           d = json.load(open(os.path.expanduser("~/.claude-free/settings.json")))["permissions"]
@@ -71,6 +73,10 @@ jobs:
           assert "Bash(claude-make:*)" in d["allow"] and "Bash(claude-peek:*)" in d["allow"]
           s = json.load(open(os.path.expanduser("~/.claude-free/settings.json")))
           assert any("claude-free-taskcost" in h["command"] for e in s["hooks"]["Stop"] for h in e["hooks"]), "no token line hook"
+          l = json.load(open(os.path.expanduser("~/.claude-local/settings.json")))
+          assert l["permissions"].get("defaultMode") == "default", "Offline should start in ask-me mode"
+          assert "Bash(javac -version)" in l["permissions"]["allow"]
+          assert any("claude-free-fixpath" in h["command"] for e in l["hooks"]["PreToolUse"] for h in e["hooks"]), "no path fixer"
           assert not any(x in dirs for x in ("/usr/local", "/opt/homebrew", "/Applications")), "writable folder added"
           # folders are only added where the user cannot write (on CI runners /opt is writable, so none may be added)
           assert not any(os.access(x, os.W_OK) for x in dirs), "a writable folder was added"

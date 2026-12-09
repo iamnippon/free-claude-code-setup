@@ -8,6 +8,9 @@
 # Commands (auto mode checks each unknown command, ~30K tokens)
 - To look around, use simple commands, alone or joined with `&&`, `;` or `|`: `ls`, `cat`, `grep`, `which` (not `command -v`), `fc-list`, `tool --version`. These run at once.
 - Avoid `for`/`while` loops and `python -c` just to inspect things: each one needs a slow safety check. Use one plain command with several arguments instead.
+- To find files use the Glob tool (e.g. `**/*.java`) and to search inside files use Grep: no command, no check.
+- Always put paths with spaces in quotes: `ls "My Docs"`. Unquoted, the path breaks and the command fails or needs a check.
+- Prefer paths relative to the project folder (`./src`) over long absolute ones.
 
 # Making documents (PDF, Word, PowerPoint, Excel, ...)
 - A standalone document that does not need this project's files (essay, letter, report, slides, budget):

@@ -56,6 +56,12 @@ claude-free() {
   # CLAUDE_FREE_TOOLS=all gives back every tool; or set your own comma-separated list.
   local tools=(--tools "${CLAUDE_FREE_TOOLS:-Bash,Read,Edit,Write,Glob,Grep,Agent}")
   [ "${CLAUDE_FREE_TOOLS:-}" = all ] && tools=()
+  # From 15 Jan 2027 Claude Code's auto mode checks actions only on Anthropic's servers, which free models
+  # can't use. Then start in "ask me" mode (allowed commands still run at once). CLAUDE_FREE_PERMISSION_MODE=auto keeps auto.
+  local mode="${CLAUDE_FREE_PERMISSION_MODE:-}"
+  [ -z "$mode" ] && [ "$(date +%Y%m%d)" -ge 20270115 ] && mode=default
+  case " $* " in *" --permission-mode"*) mode= ;; esac
+  [ -n "$mode" ] && tools+=(--permission-mode "$mode")
   CLAUDE_FREE_AGENT_MODEL="${CLAUDE_FREE_AGENT_MODEL:-auto-agent}" \
   _claude_free_env http://127.0.0.1:4000 "${CLAUDE_FREE_MODEL:-auto}" "${CLAUDE_FREE_FAST_MODEL:-auto-fast}" "$(cat "$HOME/.claude-free/proxy-key")" "${tools[@]}" "$@"
 }

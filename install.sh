@@ -167,6 +167,10 @@ for src, dst, hud in (("claude-free-settings.json", free_dir, True), ("claude-lo
     # read-only commands that skip auto mode's safety check (each check costs ~30K tokens); yours are kept
     perms = cur.setdefault("permissions", {})
     perms["allow"] = perms.get("allow", []) + [x for x in new.get("permissions", {}).get("allow", []) if x not in perms.get("allow", [])]
+    # Offline starts in "ask me" mode: auto mode's ~30K-token safety check is too slow for a model on the CPU.
+    # Only set when you have not chosen a mode yourself.
+    if "defaultMode" in new.get("permissions", {}) and "defaultMode" not in perms:
+        perms["defaultMode"] = new["permissions"]["defaultMode"]
     # system program folders the AI may LOOK at without a ~30K-token safety check (e.g. "where is Java?").
     # Only folders you cannot change without your password are added (checked on this computer).
     extra = perms.setdefault("additionalDirectories", [])
@@ -179,6 +183,10 @@ for src, dst, hud in (("claude-free-settings.json", free_dir, True), ("claude-lo
     stop = cur.setdefault("hooks", {}).setdefault("Stop", [])
     if not any("claude-free-taskcost" in h.get("command", "") for e in stop for h in e.get("hooks", [])):
         stop.append({"hooks": [{"type": "command", "command": os.path.join(bin_dir, "claude-free-taskcost"), "timeout": 10}]})
+    # fixes unquoted project paths with spaces before a command runs (small models get this wrong)
+    pre = cur["hooks"].setdefault("PreToolUse", [])
+    if not any("claude-free-fixpath" in h.get("command", "") for e in pre for h in e.get("hooks", [])):
+        pre.append({"matcher": "Bash", "hooks": [{"type": "command", "command": os.path.join(bin_dir, "claude-free-fixpath"), "timeout": 5}]})
     if hud and "statusLine" not in cur:
         cur["statusLine"] = {"type": "command", "command": os.path.join(bin_dir, "claude-free-statusline"), "padding": 0}
     json.dump(cur, open(path, "w"), indent=2)
@@ -199,7 +207,7 @@ install -m 755 "$REPO_DIR"/bin/claude-launcher "$REPO_DIR"/bin/claude-launcher-g
   "$REPO_DIR"/bin/claude-free-usage "$REPO_DIR"/bin/claude-free-statusline "$REPO_DIR"/bin/claude-free-keys \
   "$REPO_DIR"/bin/claude-free-service "$REPO_DIR"/bin/claude-free-splash \
   "$REPO_DIR"/bin/claude-free-map "$REPO_DIR"/bin/claude-continue "$REPO_DIR"/bin/claude-peek \
-  "$REPO_DIR"/bin/claude-make "$REPO_DIR"/bin/claude-write "$REPO_DIR"/bin/claude-free-taskcost "$BIN/"
+  "$REPO_DIR"/bin/claude-make "$REPO_DIR"/bin/claude-write "$REPO_DIR"/bin/claude-free-taskcost "$REPO_DIR"/bin/claude-free-fixpath "$BIN/"
 # "read files cheaply" tips for Free and Offline (a marked block in their CLAUDE.md; your own text is kept)
 for D in "$KEY_DIR" "$LOCAL_DIR"; do
   "$PY" - "$REPO_DIR/config/reading-tips.md" "$D/CLAUDE.md" <<'PY'
