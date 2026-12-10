@@ -336,6 +336,18 @@ Each command uses its own settings folder (`~/.claude-free`, `~/.claude-local`),
 - **Folders with spaces in their name work.** Small models often write a folder like `Final Doc` without quotes, so the command broke or was blocked. In Claude Free a small hook now rewrites the project's own unquoted path to `.` before the command runs (it never approves anything). Offline's minimal mode (prompts ~5× smaller) skips hooks, and its small model ignored written instructions, so there the local translator shows the folder to the model as `.` when its path has a space; the model then writes `./src/App.java`, which always works.
 - **Tips:** Claude Free finds files with the built-in Glob and Grep (no command, no check) and quotes paths with spaces.
 - **Offline no longer compacts every few steps.** Claude Code kept ~32,000 tokens free for the answer inside Offline's 32,768-token window, so even tiny conversations were summarised over and over ("Autocompact is thrashing"). Answers are now capped at 4,096 tokens. Measured on "in the folder find the java file, tell me what it is about" in a folder named `Final Doc`: before, it failed after 60 s (safety-check timeout); now **25 s, 3 requests, 4,112 tokens, correct answer**.
+- **Measured against version 1** on a real task in Claude Free: reading a folder of PDFs and comparing them. A plain "hi" went from ~13,000 tokens to 7,050, almost all of it from cache.
+
+  | Read a folder of documents and compare them | Version 1 | Now | Change |
+  |---|---|---|---|
+  | Steps | 51 | 42 | −18% |
+  | Tokens sent | 1,861,777 | **1,086,376** | **−42%** |
+  | Sent per step | ~36,500 | ~25,900 | −29% |
+  | From cache | not measured | 728,272 (67%) | |
+  | New tokens | ~1.86M | **~358,000** | **about −80%** |
+  | Written | 15,187 | 23,555 | +55% |
+
+  The two requests were worded differently, and version 1 didn't record cache use, so its "new tokens" figure assumes nothing was cached.
 - **Correction:** the 🧾 token line from version 2.5 works in Claude Free only, not Offline (Offline's minimal mode skips hooks; its tokens are free and unlimited anyway).
 
 ### Version 2.5: one-request documents and a token line after every task
