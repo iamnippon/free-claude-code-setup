@@ -124,6 +124,27 @@ if [[ ! -s "$KEY_DIR/proxy-key" ]]; then   # password between Claude Code and th
   (umask 077; printf 'sk-local-%s' "$(head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n')" > "$KEY_DIR/proxy-key")
 fi
 [[ -f "$KEY_DIR/limits.json" ]] || cp "$REPO_DIR/config/limits.json" "$KEY_DIR/limits.json"
+# No Claude Pro needed: Free and Offline talk to the local translator, not to Anthropic. A brand-new Claude Code
+# still opens on "Select login method" (subscription / Console / cloud), which stops people without a plan.
+# Marking first-run setup as done in OUR folders skips that screen (and the colour picker). ~/.claude is untouched.
+for D in "$KEY_DIR" "$LOCAL_DIR"; do
+  "$PY" - "$D/.claude.json" <<'PY'
+import json, os, sys
+p = sys.argv[1]
+try:
+    cur = json.load(open(p))
+except FileNotFoundError:
+    cur = {}
+except Exception:
+    sys.exit(0)            # unreadable: leave it alone
+if not cur.get("hasCompletedOnboarding"):
+    cur["hasCompletedOnboarding"] = True
+    cur.setdefault("theme", "dark")
+    fd = os.open(p, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as f:
+        json.dump(cur, f, indent=2)
+PY
+done
 # Claude Code settings for free/offline: game colours, game "thinking" words, energy HUD.
 # Existing settings are kept; only missing keys are added (statusLine only if you have none).
 "$PY" - "$REPO_DIR" "$KEY_DIR" "$LOCAL_DIR" "$BIN" <<'PY'

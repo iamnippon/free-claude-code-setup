@@ -196,6 +196,7 @@ seconds. Or open **Claude Launcher → Scan Models** (key 7): green lamps are on
 
 | Symptom | Cause / fix |
 |---|---|
+| `claude-free` / `claude-local` opens on "Select login method" | No Claude account is needed. The installer sets `"hasCompletedOnboarding": true` in `~/.claude-free/.claude.json` and `~/.claude-local/.claude.json` (never `~/.claude`); run `./install.sh` again. "Not logged in · run /login" in the footer is normal |
 | `claude-free: command not found` | Open a new terminal, or run `source ~/.bashrc`. Check the `free-claude-code-setup` block is in `~/.bashrc` |
 | `claude: command not found` | Run `curl -fsSL https://claude.ai/install.sh \| bash`, then open a new terminal |
 | Can't connect / ECONNREFUSED 127.0.0.1:4000 | `claude-free-service restart`, then `claude-free-service logs`. Meanwhile use `claude-free-direct` (needs an OpenRouter key) |

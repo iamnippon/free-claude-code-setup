@@ -1,31 +1,32 @@
-# Free Claude Code: almost 1 billion free AI tokens a month 🎮
+# Free Claude Code: almost 1 billion free AI tokens a month, no credit card 🎮
 
 Use **Claude Code** (the AI coding assistant) with **8 free AI providers**, or completely **offline**, from a game-style launcher. **No credit card, no paid plan.** Your **Claude Pro** login stays separate, so you save Pro for the hard work.
 
 | | |
 |---|---|
 | 🎁 **Free AI** | **~960M tokens a month** (about 32M a day, roughly 60–320 coding tasks a day) |
-| 💳 **Cost** | **$0**. Every provider has a free tier with no card |
+| 💳 **No card needed** | **$0**. Every provider has a free tier you sign up for without a credit card |
 | 🧠 **Smart** | Picks the right AI for each step: the strongest coder to fix a failing test, a fast one to read files, one that can see for pictures |
 | 💸 **Efficient** | **42% fewer tokens** than version 1 on the same real task: each free token goes ~1.7× further |
 | 🔁 **Never stuck** | When one AI runs out or is busy, the next takes over by itself |
-| 🔒 **Safe** | Your Pro login is never touched; keys stay only on your computer |
+| 🙅 **No Claude Pro needed** | Free and Offline need no Claude account or plan: [no login screen](#no-claude-pro-or-no-claude-account-at-all-no-problem) |
+| 🔒 **Safe** | If you do have Pro, its login is never touched; keys stay only on your computer |
 | 💻 **Runs on** | 🐧 Linux · 🍎 macOS ([Mac users](#mac-users)) · 🪟 Windows 10/11 through WSL ([Windows users](#windows-users)) |
 
 ![Demo: pick a mode, check energy, scan models, and watch the HUD switch AIs](docs/demo.gif)
 
 <sub>▶ [Watch the full-quality video](docs/demo.mp4)</sub>
 
-## ⚡ Quick start (about 10 minutes)
+## ⚡ Quick start (about 25 minutes)
 
-1. **Install:** open a Terminal and run
+1. **Get your free keys first:** make free accounts and copy their API keys into a private note ([step-by-step for all 8](#2-get-your-free-keys-do-this-before-you-install-15-minutes)). At least one; ⭐ [Munito](https://munito.ai) and ⭐ [Google Gemini](https://aistudio.google.com/apikey) give the most.
+2. **Install:** open a Terminal and run this, then paste each key when it asks for that provider:
    ```bash
    curl -fsSL https://raw.githubusercontent.com/iamnippon/free-claude-code-setup/main/setup.sh | bash
    ```
-2. **Add free keys** when it asks: at least one. ⭐ [Munito](https://munito.ai) and ⭐ [Google Gemini](https://aistudio.google.com/apikey) give the most ([all 8](#2-get-your-free-keys-10-minutes)).
 3. **Use it:** open **Claude Launcher**, or type `claude-free` in your project folder.
 
-Step-by-step help: [Will it work on my computer?](#3-will-it-work-on-my-computer) · [Install in detail](#4-install-about-10-minutes) · [How to use it](#5-how-to-use-it)
+Step-by-step help: [Get your keys](#2-get-your-free-keys-do-this-before-you-install-15-minutes) · [Will it work on my computer?](#3-will-it-work-on-my-computer) · [Install in detail](#4-install-about-10-minutes) · [How to use it](#5-how-to-use-it)
 
 > Unofficial community setup, not made by or affiliated with Anthropic.
 
@@ -59,22 +60,97 @@ With **all eight providers**, roughly:
 
 ---
 
-## 2. Get your free keys (10 minutes)
+## 2. Get your free keys (do this before you install, ~15 minutes)
 
-You need **at least one**. Every extra key adds more free AI per day. None need a credit card.
+The installer asks you to paste your keys, so **make the accounts and copy the keys first**. You need **at least one**; every extra key adds more free AI per day. **None needs a credit card.** Best start: ⭐ **Munito** and ⭐ **Google Gemini**.
 
-| | Provider | Get a free key | Free per day | Used for |
+**Before you start**
+- Open a **private note on your own computer** (for example a text file in your home folder) and paste each key into it as you get it, with the provider's name next to it.
+- **Copy a key the moment it appears.** Some sites show it only once; if you miss it, just make a new one.
+- Never post keys online, in a chat or on GitHub. If one leaks, delete it on the provider's site and make a new one.
+
+| Order asked | Provider | Where to get the key | Free | Used for |
 |---|---|---|---|---|
-| 🧠 | ⭐ **Munito AI** | https://munito.ai → API keys | ~6M tokens | Main brain: writes your code |
-| 👁 | ⭐ **Google Gemini** | https://aistudio.google.com/apikey | ~1,000 requests | Reads images, first backup |
-| ⚡ | **Z.ai (GLM)** | https://z.ai/manage-apikey/apikey-list | not published | Fast backup |
-| 🐉 | **OpenRouter** (NVIDIA) | https://openrouter.ai/settings/keys | ~50 requests | Big-model backup. Set the key's **credit limit to 0** |
-| ☁ | **Cloudflare Workers AI** | https://dash.cloudflare.com/profile/api-tokens | ~20–25 big requests | Emergency backup. Needs a token *and* your account ID |
-| 🏃 | **Groq** | https://console.groq.com/keys | 1,000 small requests | Small background jobs |
-| 🪁 | **Kilo Gateway** *(optional)* | https://app.kilo.ai → Your Profile → API key | 200 requests **per hour** (~4–5M tokens) | Backup: NVIDIA Nemotron 550B and Meta Muse Ember (reads images). Works even without a key. Don't add credit |
-| 📦 | **Amazon Nova** | https://nova.amazon.com/dev → sign in → Generate Key | 500 requests on Nova 2 Lite (~13M tokens) + 250 on Nova Pro | Backup coder (Nova 2 Lite) and reads images (Nova Pro). Needs an Amazon account, no card |
+| 1 | 🧠 ⭐ **Munito AI** | https://munito.ai | ~6M tokens a day | Main brain: writes your code |
+| 2 | 👁 ⭐ **Google Gemini** | https://aistudio.google.com/apikey | ~1,000 requests a day | Reads images, first backup |
+| 3 | ⚡ **Z.ai (GLM)** | https://z.ai/manage-apikey/apikey-list | not published | Fast backup |
+| 4 | 🐉 **OpenRouter** (NVIDIA) | https://openrouter.ai/settings/keys | ~50 requests a day | Big-model backup |
+| 5 | ☁ **Cloudflare Workers AI** | https://dash.cloudflare.com | ~20–25 big requests a day | Emergency backup (a token **and** an account ID) |
+| 6 | 🏃 **Groq** | https://console.groq.com/keys | 1,000 small requests a day | Small background jobs |
+| 7 | 🪁 **Kilo Gateway** *(optional)* | https://app.kilo.ai | 200 requests an hour (~4–5M tokens) | Backup: NVIDIA Nemotron 550B, Meta Muse Ember. Works without a key |
+| 8 | 📦 **Amazon Nova** | https://nova.amazon.com/dev | 500 requests a day on Nova 2 Lite (~13M tokens) + 250 on Nova Pro | Backup coder, reads images |
 
-Keep your keys private and never post them online.
+### Step by step for each provider
+
+Click a provider to open its steps. Button names can change a little over time; look for "API keys".
+
+<details>
+<summary><b>1. 🧠 Munito AI</b> (main brain)</summary>
+
+1. Go to https://munito.ai and **sign up** with your email.
+2. Open the **API keys** page from your account menu.
+3. **Create a new key**, give it a name like `claude free`, and copy it into your note.
+</details>
+
+<details>
+<summary><b>2. 👁 Google Gemini</b></summary>
+
+1. Go to https://aistudio.google.com/apikey and **sign in with your Google account**. Accept the terms the first time.
+2. Click **Create API key** (if it asks for a project, let it create one).
+3. Copy the key (it starts with `AIza`) into your note.
+</details>
+
+<details>
+<summary><b>3. ⚡ Z.ai (GLM)</b></summary>
+
+1. Go to https://z.ai and **sign up**.
+2. Open https://z.ai/manage-apikey/apikey-list.
+3. **Create a new API key** and copy it into your note.
+</details>
+
+<details>
+<summary><b>4. 🐉 OpenRouter</b> (NVIDIA Nemotron)</summary>
+
+1. Go to https://openrouter.ai and **sign in** (Google, GitHub or email).
+2. Open https://openrouter.ai/settings/keys and click **Create API Key**.
+3. **Set the credit limit to `0`**. This keeps it free: it can never spend money.
+4. Copy the key (it starts with `sk-or-`) into your note.
+</details>
+
+<details>
+<summary><b>5. ☁ Cloudflare Workers AI</b> (needs 2 things: a token and your account ID)</summary>
+
+1. Go to https://dash.cloudflare.com and **sign up** (the Free plan; no card needed).
+2. In the left menu open **AI → Workers AI**, then choose **Use REST API**.
+3. Click **Create a Workers AI API Token**, then **Create API Token**, and copy the token into your note.
+4. On the same page, copy your **Account ID** (32 letters and numbers) into your note too. The installer asks for it right after the token.
+</details>
+
+<details>
+<summary><b>6. 🏃 Groq</b></summary>
+
+1. Go to https://console.groq.com and **sign in**.
+2. Open https://console.groq.com/keys and click **Create API Key**.
+3. Copy the key (it starts with `gsk_`) into your note. It is shown only once.
+</details>
+
+<details>
+<summary><b>7. 🪁 Kilo Gateway</b> (optional: works even without a key)</summary>
+
+1. Go to https://app.kilo.ai and **sign in**.
+2. Open **Your Profile** on your personal account (not an organization) and scroll to the bottom.
+3. Copy your **API key** into your note. Don't add credit: Claude Free uses only Kilo's free models.
+</details>
+
+<details>
+<summary><b>8. 📦 Amazon Nova</b></summary>
+
+1. Go to https://nova.amazon.com/dev and **sign in with your Amazon account** (or create one; no card needed).
+2. Open the **API keys** page and click **Generate Key**. Name it `claude free`. Its quota tier should say **Free**.
+3. Copy the key (it looks like `1234abcd-…-…-…-…`) into your note.
+</details>
+
+Got your keys? Now [check your computer](#3-will-it-work-on-my-computer) and [install](#4-install-about-10-minutes). Forgot one or want to add more later? Run `claude-free-keys` any time.
 
 ---
 
@@ -88,9 +164,20 @@ Keep your keys private and never post them online.
 | **Free disk space** | **3 GB** | +3 GB | +13 GB |
 | **Internet** | Needed | Only for installing | Only for installing |
 | **Graphics card** | Not needed | Not needed (a GPU makes it faster) | Not needed |
-| **Accounts** | At least one free key (see below) | none | none |
+| **Accounts** | At least one free key (see above). **No Claude account or Pro plan** | none | none |
 
 The launcher and game terminal work on the normal Ubuntu (GNOME) desktop, on macOS and on Windows (WSL). On other Linux desktops, use the commands in a terminal.
+
+### No Claude Pro, or no Claude account at all? No problem
+
+- **Claude Code itself is free to install.** The installer downloads it for you with Anthropic's official installer.
+- **Claude Free and Offline don't use Anthropic at all.** They talk to the free AIs through the translator on your own computer, so you need **no Claude account, no Pro plan and no login**. Only the plain `claude` command (Pro mode) needs a paid Claude plan.
+- **The installer skips Claude Code's login screen** for Free and Offline. A brand-new Claude Code would otherwise open on *"Select login method: Claude account with subscription / Anthropic Console / 3rd-party platform"*, which stops people without a plan. Your own `claude` (Pro) settings are not touched.
+- **First start in a folder** asks *"Is this a project you created or one you trust?"*: choose **Yes, I trust this folder** (arrow down, then <kbd>Enter</kbd>).
+- **"Not logged in · run /login"** at the bottom of the screen is normal. Ignore it; don't run `/login`.
+- Still see *"Select login method"*? You have an older install: run the install line again, then start `claude-free` again.
+
+Measured on a fresh setup with no Claude account: Claude Free went straight to the trust question, then answered a prompt through Munito, with no login screen.
 
 ### Mac users
 
@@ -156,7 +243,20 @@ curl -fsSL https://raw.githubusercontent.com/iamnippon/free-claude-code-setup/ma
 
 **Step 3.** Answer the questions:
 - **Password:** your computer password. Nothing shows while you type; that's normal.
-- **Keys:** paste each key, then press <kbd>Enter</kbd>. The key stays hidden. Press <kbd>Enter</kbd> to skip any you don't have.
+- **Keys:** have your note with the keys from [2. Get your free keys](#2-get-your-free-keys-do-this-before-you-install-15-minutes) open. The installer asks for them **one at a time, in this order**:
+
+  | # | It asks for | You paste |
+  |---|---|---|
+  | 1 | Munito AI | your Munito key |
+  | 2 | Google Gemini | your Gemini key (`AIza…`) |
+  | 3 | Z.ai GLM | your Z.ai key |
+  | 4 | OpenRouter | your OpenRouter key (`sk-or-…`) |
+  | 5 | Cloudflare Workers AI | your Cloudflare token, then **your account ID** on the next question |
+  | 6 | Groq | your Groq key (`gsk_…`) |
+  | 7 | Kilo Gateway | your Kilo key, or just Enter |
+  | 8 | Amazon Nova | your Nova key |
+
+  **Read the provider name on each question** before pasting. Paste the key, press <kbd>Enter</kbd>; nothing shows while you paste, that's normal, and it says `saved`. For a provider you don't have, just press <kbd>Enter</kbd> to skip. (An Amazon Nova key pasted at the wrong question is saved as Nova anyway.)
 - **Offline mode?** Answer **Y** if you have 8 GB RAM or more.
 
 **Step 4.** When it says **Done!**, close the Terminal. ✅
@@ -316,6 +416,7 @@ AI coding tools such as Claude Code, Codex, Cursor and Gemini CLI read [`AGENTS.
 | Problem | Fix |
 |---|---|
 | `claude-free: command not found` | Close the Terminal and open a new one |
+| Claude Free asks *"Select login method"* | You don't need a Claude account. Run the install line again (it skips this screen), then start `claude-free` again |
 | HUD says *busy · switching player* for a long time | Open **Scan Models**. If all are red, today's free use is finished: use Pro or Offline |
 | "Can't connect" | Run `claude-free-service restart` |
 | `401` or "invalid key" | Make a new key, then run `claude-free-keys` |
@@ -372,6 +473,7 @@ Each command uses its own settings folder (`~/.claude-free`, `~/.claude-local`),
 ## Version history
 
 ### Unreleased: Amazon Nova, and the right AI for each job
+- **No Claude Pro or Claude account needed, and now no login screen.** A brand-new Claude Code opened Claude Free on "Select login method" (subscription, Console or cloud), which stopped people without a plan. The installer now marks first-run setup as done in Claude Free's and Offline's own settings folders, so they start straight away. Tested on a fresh setup with no Claude account: straight to "Do you trust this folder?", then an answer through Munito. The README also has a step-by-step guide to getting all 8 free keys **before** installing, in the order the installer asks for them.
 - **The right AI for each job, even inside one task.** Instead of one fixed order, every AI has a strengths profile (coding, seeing pictures, speed, writing, memory, free quota) and each step is matched to the job it is: a normal coding step, **fixing after a failed command or test** (goes to the strongest coder left), reading for the explorer, a safety check, a document, a picture or a title. Jobs that send a lot and get a short answer (safety checks, the explorer) now go to providers that count requests instead of tokens, so they no longer eat Munito's daily tokens. Measured on a "run the tests, fix the bug" task with Munito DeepSeek used up: the step after the failing test went to NVIDIA Nemotron 550B, the rest stayed on Munito, tests passed; 5 steps and **28,003 tokens vs 27,158 before (+3%)**, because the stronger model counts the same text as slightly more tokens. An explorer question was answered correctly with its ~17,000 tokens of reading on Gemini's request quota instead of Munito's.
 - **New free provider: Amazon Nova.** A free key from nova.amazon.com/dev (no card) gives **500 requests a day on Nova 2 Lite** (20 a minute) and 250 on Nova Pro. Nova 2 Lite comes right after Munito DeepSeek-V4 in `auto`, so it takes over when Munito and Gemini run low; Nova Pro reads pictures. Free supply goes from ~570M to **almost 1 billion tokens a month** (~960M). Save the key with `claude-free-keys` (it asks for Amazon Nova last). Tested through the translator: a tool call on both models, a red test picture named correctly by Nova Pro (Nova 2 Lite said "black", so it gets no pictures), and a real Claude Free task, writing and running a Python script, done correctly on Nova 2 Lite in **61 s, 3 steps, 27,732 tokens**. Nova 2 Pro is listed on the keys page but a free key gets "model not found", so it isn't used.
 
