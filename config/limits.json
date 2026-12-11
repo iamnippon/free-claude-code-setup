@@ -43,5 +43,20 @@
     "resets": "rolling hour",
     "check_url": "https://app.kilo.ai",
     "_note": "Kilo Gateway ':free' models: 200 requests/hour per internet address (IP), with or without a key. No daily cap published. Free models may log prompts and use them for training."
+  },
+  "nova": {
+    "per_model_daily_requests": {
+      "nova-2-lite-v1": 500,
+      "nova-pro-v1": 250,
+      "nova-lite-v1": 250,
+      "nova-micro-v1": 250
+    },
+    "per_model_per_minute": {
+      "nova-2-lite-v1": 20,
+      "nova-pro-v1": 5
+    },
+    "resets": "not published (counted over the last 24 hours)",
+    "check_url": "https://nova.amazon.com/dev",
+    "_note": "Free quota tier shown on the API keys page (11 Dec 2026). Nova 2 Pro is listed there but this key gets 'model not found'. Nova 2 Lite named a red test picture 'black', so images go to Nova Pro."
   }
 }

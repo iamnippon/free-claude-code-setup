@@ -10,6 +10,12 @@ ask() {  # provider, label, url
   echo "  Free key: $3"
   read -rsp "  Paste key (input hidden), or press Enter to keep/skip: " KEY < /dev/tty; echo
   KEY="$(printf '%s' "$KEY" | tr -d '[:space:]')"
+  # An Amazon Nova key (8-4-4-4-12 letters/numbers) pasted at another question goes to Nova instead,
+  # so it can't replace that provider's key by mistake.
+  if [ -n "$KEY" ] && [ "$1" != nova ] && [[ "$KEY" =~ ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$ ]]; then
+    f="$K/nova-key"; echo "  This looks like an Amazon Nova key: saved as your Nova key, your $1 key is unchanged."
+    (umask 077; printf '%s' "$KEY" > "$f"); unset KEY; return
+  fi
   if [ -n "$KEY" ]; then
     (umask 077; printf '%s' "$KEY" > "$f"); echo "  saved (${#KEY} characters)"
   fi
@@ -35,6 +41,7 @@ if [ -s "$K/cloudflare-key" ]; then
 fi
 ask groq       "Groq (very fast, small background jobs)" "https://console.groq.com/keys"
 ask kilo       "Kilo Gateway (free NVIDIA Nemotron + Meta Muse; optional, works without a key)" "https://app.kilo.ai  (sign in -> Your Profile -> API key at the bottom)"
+ask nova       "Amazon Nova (Nova 2 Lite 500 requests/day + Nova Pro for images)" "https://nova.amazon.com/dev  (sign in -> Generate Key)"
 if "$HOME/.local/bin/claude-free-service" enabled; then
   "$HOME/.local/bin/claude-free-service" restart && echo && echo "Translator restarted with the new keys."
 fi

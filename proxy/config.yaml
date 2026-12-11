@@ -69,6 +69,12 @@ model_list:
   - model_name: kilo-auto       # Kilo picks any free model
     litellm_params: {model: "hosted_vllm/kilo-auto/free", api_base: "https://ai-gateway.kilo.ai/api/v1", api_key: os.environ/KILO_API_KEY, timeout: 180}
 
+  # --- Amazon Nova (free key from nova.amazon.com/dev; limits per model, see AGENTS.md) ---
+  - model_name: nova-lite       # Nova 2 Lite: fast, good tool calls, 1M context. 500 requests/day, 20/minute
+    litellm_params: {model: "hosted_vllm/nova-2-lite-v1", api_base: "https://api.nova.amazon.com/v1", api_key: os.environ/NOVA_API_KEY, timeout: 180}
+  - model_name: nova-pro        # Nova Pro: reads images. 250 requests/day, 5/minute
+    litellm_params: {model: "hosted_vllm/nova-pro-v1", api_base: "https://api.nova.amazon.com/v1", api_key: os.environ/NOVA_API_KEY, timeout: 180}
+
   # --- Offline (Ollama on this laptop). Thinking is switched off by usage_logger.py for speed ---
   - model_name: local-qwen
     litellm_params: {model: anthropic/qwen3.5:2b, api_base: "http://localhost:11434", api_key: ollama, timeout: 1800}
@@ -86,10 +92,12 @@ router_settings:
   allowed_fails: 1
   cooldown_time: 60          # skip a provider for 60s after it fails/overloads
   fallbacks:   # only models that handle full-size Claude Code requests
-    - {auto: [munito-deepseek, glm-flash, munito-glm, nemotron-ultra, kilo-nemotron, cf-oss-120b]}
-    - {vision-gemini: [munito-qwen, kilo-muse, gemma, openrouter-free]}
-    - {auto-fast: [glm-flash-quick, gemini-lite, nemotron-fast]}
-    - {auto-agent: [munito-glm, glm-flash, nemotron-ultra, kilo-muse, cf-oss-120b]}
+    - {auto: [munito-deepseek, glm-flash, munito-glm, nova-lite, nemotron-ultra, kilo-nemotron, cf-oss-120b]}
+    - {vision-gemini: [munito-qwen, nova-pro, kilo-muse, gemma, openrouter-free]}
+    - {auto-fast: [glm-flash-quick, gemini-lite, nova-lite, nemotron-fast]}
+    - {auto-agent: [munito-glm, glm-flash, nova-lite, nemotron-ultra, kilo-muse, cf-oss-120b]}
+    - {nova-lite: [gemini-lite, glm-flash, kilo-nemotron]}
+    - {nova-pro: [vision-gemini, kilo-muse, gemma]}
     # --- individual models ---
     - {munito-deepseek: [munito-glm, gemini-lite, glm-flash, cf-oss-120b]}
     - {munito-glm: [munito-deepseek, gemini-lite, glm-flash, cf-oss-120b]}

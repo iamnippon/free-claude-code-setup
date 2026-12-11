@@ -82,17 +82,17 @@ def _write(kwargs, ok, response_obj=None):
 # until that provider's reset; a busy model is skipped by LiteLLM's 60 s cooldown and the
 # fallbacks in config.yaml. Edit these lists to change the preference.
 ORDER = {
-    "main":   ["munito-deepseek", "munito-glm", "gemini-lite", "glm-flash", "munito-deepseek-v4",
+    "main":   ["munito-deepseek", "munito-glm", "gemini-lite", "glm-flash", "munito-deepseek-v4", "nova-lite",
                "nemotron-ultra", "kilo-nemotron", "cf-oss-120b", "kilo-muse", "openrouter-free", "nemotron-fast", "kilo-auto"],
-    "vision": ["vision-gemini", "munito-qwen", "kilo-muse", "gemma", "openrouter-free"],    # request contains an image
-    "long":   ["gemini-lite", "munito-deepseek", "munito-glm", "glm-flash", "kilo-muse"],   # very long conversation
+    "vision": ["vision-gemini", "munito-qwen", "nova-pro", "kilo-muse", "gemma", "openrouter-free"],    # request contains an image
+    "long":   ["gemini-lite", "munito-deepseek", "munito-glm", "glm-flash", "nova-lite", "kilo-muse"],   # very long conversation
     # Claude Code background jobs (titles, summaries). Groq last: it rejects some of these requests (400).
-    "fast":   ["munito-glm", "glm-flash-quick", "gemini-lite", "groq-oss-20b"],
+    "fast":   ["munito-glm", "glm-flash-quick", "gemini-lite", "nova-lite", "groq-oss-20b"],
     # auto mode's safety check before a command runs: a big prompt but a yes/no answer, so a capable
     # mid-tier model (not Groq: its free tier takes only small requests). Keeps the main model's quota.
-    "check":  ["munito-glm", "gemini-lite", "munito-deepseek-v4", "glm-flash", "munito-deepseek", "cf-oss-120b", "kilo-muse"],
+    "check":  ["munito-glm", "gemini-lite", "munito-deepseek-v4", "glm-flash", "munito-deepseek", "nova-lite", "cf-oss-120b", "kilo-muse"],
     # sub-agents (e.g. the explorer): good mid-tier models, so the main model's quota lasts longer
-    "agent":  ["munito-glm", "munito-deepseek-v4", "gemini-lite", "glm-flash", "munito-deepseek",
+    "agent":  ["munito-glm", "munito-deepseek-v4", "gemini-lite", "glm-flash", "munito-deepseek", "nova-lite",
                "nemotron-ultra", "kilo-muse", "kilo-nemotron", "cf-oss-120b", "openrouter-free"],
 }
 PROVIDER = {"gemini-lite": "gemini", "vision-gemini": "gemini", "gemma": "gemini", "gemini-flash": "gemini",
@@ -101,7 +101,8 @@ PROVIDER = {"gemini-lite": "gemini", "vision-gemini": "gemini", "gemma": "gemini
             "groq-oss-20b": "groq", "groq-oss-120b": "groq",
             "munito-deepseek": "munito", "munito-deepseek-v4": "munito", "munito-glm": "munito", "munito-qwen": "munito",
             "cf-oss-120b": "cloudflare", "cf-glm-flash": "cloudflare",
-            "kilo-nemotron": "kilo", "kilo-muse": "kilo", "kilo-auto": "kilo"}
+            "kilo-nemotron": "kilo", "kilo-muse": "kilo", "kilo-auto": "kilo",
+            "nova-lite": "nova", "nova-pro": "nova"}
 ACCOUNT_WIDE = {"openrouter", "cloudflare", "kilo"}   # one limit for the whole account (Kilo: per internet address)
 USED_UP_FILE = os.path.expanduser("~/.claude-free/used-up.json")
 LONG_CHARS = 120_000 * 4      # about 120K tokens

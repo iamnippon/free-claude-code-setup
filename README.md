@@ -9,7 +9,7 @@ Use **Claude Code** (the AI coding assistant) with **free AI models**, or comple
 <sub>▶ [Watch the full-quality video](docs/demo.mp4)</sub>
 
 **What's new in version 2**
-- 🧠 **One AI that picks the model for you.** Seven free providers: Munito, Google Gemini, Z.ai, NVIDIA (via OpenRouter), Cloudflare, Groq and Kilo Gateway. When one runs out, the next takes over by itself.
+- 🧠 **One AI that picks the model for you.** Eight free providers: Munito, Google Gemini, Z.ai, NVIDIA (via OpenRouter), Cloudflare, Groq, Kilo Gateway and Amazon Nova. When one runs out, the next takes over by itself.
 - ⚡ **Up to ~300 million free tokens a month** (about 10 million a day) when you add all the keys.
 - 💸 **Uses about half the tokens**: old outputs and images are shrunk before they are re-sent.
 - 🎮 **Game-style launcher and terminal**: see how much energy each AI has left, what it's used for and when it refills.
@@ -97,6 +97,7 @@ You need **at least one**. Every extra key adds more free AI per day. None need 
 | ☁ | **Cloudflare Workers AI** | https://dash.cloudflare.com/profile/api-tokens | ~20–25 big requests | Emergency backup. Needs a token *and* your account ID |
 | 🏃 | **Groq** | https://console.groq.com/keys | 1,000 small requests | Small background jobs |
 | 🪁 | **Kilo Gateway** *(optional)* | https://app.kilo.ai → Your Profile → API key | 200 requests **per hour** (~4–5M tokens) | Backup: NVIDIA Nemotron 550B and Meta Muse Ember (reads images). Works even without a key. Don't add credit |
+| 📦 | **Amazon Nova** | https://nova.amazon.com/dev → sign in → Generate Key | 500 requests on Nova 2 Lite (~13M tokens) + 250 on Nova Pro | Backup coder (Nova 2 Lite) and reads images (Nova Pro). Needs an Amazon account, no card |
 
 Keep your keys private and never post them online.
 
@@ -220,22 +221,25 @@ Claude Pro has usage limits. When you hit one in the middle of a task, you don't
 
 ## 5. How much free AI do I get?
 
-With **all seven providers**, roughly:
+With **all eight providers**, roughly:
 
 | | Per day | Per month |
 |---|---|---|
 | Munito (3 coding models × 2M) | ~6M tokens | ~180M |
 | Google Gemini, Z.ai, OpenRouter, Cloudflare, Groq together | ~4M tokens | ~120M |
 | Kilo Gateway (2 busy hours a day × ~4.5M) | ~9M tokens | ~270M |
-| **Total** | **~19M tokens** | **~570M tokens** |
+| Amazon Nova (Nova 2 Lite: 500 requests × ~26K) | ~13M tokens | ~390M |
+| **Total** | **~32M tokens** | **~960M tokens** |
 
-**~570 million free tokens a month.** About 7M a day is published by the providers; the rest depends on Gemini and Z.ai, which don't publish exact limits, and on how much you use Kilo. One normal coding task uses about 100K–500K tokens, so that's roughly **40–190 tasks a day**. Providers change their free limits often.
+**~960 million free tokens a month.** About 20M a day comes from published limits (Munito's tokens, Nova's requests); the rest depends on Gemini and Z.ai, which don't publish exact limits, and on how much you use Kilo. One normal coding task uses about 100K–500K tokens, so that's roughly **60–320 tasks a day**. Providers change their free limits often.
 
-**Supply is only half of it.** Without a token manager, a coding agent burns through any amount: it re-sends its instructions, tool list and old file contents on every step. Claude Free's translator manages every request centrally (see *How it saves tokens* below): it trims what's re-sent, keeps conversations on one AI so its cache is re-used, sends text instead of pictures, and moves small jobs to cheaper models. Measured on the same real task, version 2.6 sent **42% fewer tokens than version 1** (1,861,777 → 1,086,376), so each of those 570M tokens goes about **1.7× further**.
+**Supply is only half of it.** Without a token manager, a coding agent burns through any amount: it re-sends its instructions, tool list and old file contents on every step. Claude Free's translator manages every request centrally (see *How it saves tokens* below): it trims what's re-sent, keeps conversations on one AI so its cache is re-used, sends text instead of pictures, and moves small jobs to cheaper models. Measured on the same real task, version 2.6 sent **42% fewer tokens than version 1** (1,861,777 → 1,086,376), so each of those 960M tokens goes about **1.7× further**.
 
 **Kilo in tokens:** Kilo counts requests (200 an hour), not tokens. In our usage log, one Claude Free step averaged **26,155 tokens**, or **18,801** when small background jobs are counted too (776 requests). So 200 requests ≈ **4–5M tokens an hour**. It's a backup, used only when the others are busy or used up, so most days it adds much less. The 200 are per internet address: everyone on your Wi-Fi shares them.
 
-**Refill times:** Munito, OpenRouter and Cloudflare at midnight UTC · Gemini at midnight US Pacific · Groq every 24 hours · Kilo Gateway every hour.
+**Nova in tokens:** Amazon also counts requests: 500 a day on Nova 2 Lite (20 a minute), plus 250 a day on Nova Pro, which is kept for pictures and not counted in the table. At the same ~26,000 tokens per step, 500 requests ≈ **13M tokens a day**. In a real test task (write and run a Python script), Nova 2 Lite used 3 steps and 27,732 tokens, so short tasks use much less per step.
+
+**Refill times:** Munito, OpenRouter and Cloudflare at midnight UTC · Gemini at midnight US Pacific · Groq every 24 hours · Kilo Gateway every hour · Amazon Nova daily (Amazon doesn't say at what time).
 
 ### How it saves tokens
 
@@ -323,10 +327,10 @@ Claude Code can talk to any Anthropic-compatible server. `claude-free` points it
 
 | Job | Order |
 |---|---|
-| Main | Munito DeepSeek → Munito GLM → Gemini Flash-Lite → Z.ai GLM → Munito DeepSeek-V4 → NVIDIA Nemotron → Kilo Nemotron → Cloudflare gpt-oss → Kilo Muse → OpenRouter → Kilo free mix |
-| Images | Gemini → Munito Qwen → Kilo Muse → Gemma → OpenRouter |
-| Long | Gemini Flash-Lite → Munito DeepSeek → Munito GLM → Z.ai GLM → Kilo Muse (1M context) |
-| Fast | Groq gpt-oss-20b → Munito GLM → Z.ai GLM → Gemini Flash-Lite |
+| Main | Munito DeepSeek → Munito GLM → Gemini Flash-Lite → Z.ai GLM → Munito DeepSeek-V4 → Amazon Nova 2 Lite → NVIDIA Nemotron → Kilo Nemotron → Cloudflare gpt-oss → Kilo Muse → OpenRouter → Kilo free mix |
+| Images | Gemini → Munito Qwen → Amazon Nova Pro → Kilo Muse → Gemma → OpenRouter |
+| Long | Gemini Flash-Lite → Munito DeepSeek → Munito GLM → Z.ai GLM → Amazon Nova 2 Lite → Kilo Muse (1M context) |
+| Fast | Munito GLM → Z.ai GLM → Gemini Flash-Lite → Amazon Nova 2 Lite → Groq gpt-oss-20b |
 
 3. If a model is busy or hits its limit, switches to the next one and remembers it until the provider's refill time.
 
@@ -340,6 +344,9 @@ Each command uses its own settings folder (`~/.claude-free`, `~/.claude-local`),
 ---
 
 ## Version history
+
+### Unreleased: Amazon Nova
+- **New free provider: Amazon Nova.** A free key from nova.amazon.com/dev (no card) gives **500 requests a day on Nova 2 Lite** (20 a minute) and 250 on Nova Pro. Nova 2 Lite comes right after Munito DeepSeek-V4 in `auto`, so it takes over when Munito and Gemini run low; Nova Pro reads pictures. Free supply goes from ~570M to **~960M tokens a month**. Save the key with `claude-free-keys` (it asks for Amazon Nova last). Tested through the translator: a tool call on both models, a red test picture named correctly by Nova Pro (Nova 2 Lite said "black", so it gets no pictures), and a real Claude Free task, writing and running a Python script, done correctly on Nova 2 Lite in **61 s, 3 steps, 27,732 tokens**. Nova 2 Pro is listed on the keys page but a free key gets "model not found", so it isn't used.
 
 ### Version 2.6: a token diet, a new free provider, and safer Offline
 - **New free provider: Kilo Gateway.** 200 free requests an hour, no card, and it works even without a key (`claude-free-keys` asks for an optional one). It adds a second NVIDIA Nemotron 550B with its own limit, and Meta Muse Ember 1.1 (reads images, 1M-token context). Both come after the existing backups in `auto`, so your other models are used first. Free supply goes from ~300M to **~570M tokens a month** (counting 2 busy Kilo hours a day). Tested: a tool call on each model, a red test picture named correctly by Muse, and a real Claude Free task (write and run a Python script) done correctly on each model alone: Nemotron 79 s, Muse 62 s. Like most free providers here, Kilo's free models may keep prompts to improve their models.

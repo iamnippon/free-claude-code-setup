@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # One-command setup (version 2): Claude Code with FREE models (Munito, Google Gemini, Z.ai,
-# NVIDIA Nemotron via OpenRouter, Cloudflare, Groq, Kilo) picked automatically, optional OFFLINE
+# NVIDIA Nemotron via OpenRouter, Cloudflare, Groq, Kilo, Amazon Nova) picked automatically, optional OFFLINE
 # models (Ollama), a game-style launcher, and your Claude Pro login kept separate and untouched.
 #
 #   ./install.sh            # safe to run again (updates files, keeps your keys)

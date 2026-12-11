@@ -131,6 +131,7 @@ PROVIDERS = {
     "OpenRouter/NVIDIA": ("🐉", "Big-model backup", "utc"),
     "Cloudflare":        ("☁", "Emergency backup", "utc"),
     "Kilo Gateway":      ("🪁", "Free backup · 200 requests/hour", "hourly"),
+    "Amazon Nova":       ("📦", "Backup · Nova 2 Lite 500/day", "rolling"),
     "Groq":              ("🏃", "Small background jobs", "rolling"),
 }
 MODEL_INFO = {   # name shown on SCAN cards, provider, job
@@ -144,6 +145,7 @@ MODEL_INFO = {   # name shown on SCAN cards, provider, job
     "groq-oss-120b": ("gpt-oss 120B", "Groq", "small jobs"),
     "kilo-nemotron": ("Nemotron 550B", "Kilo", "big brain"), "kilo-muse": ("Muse Ember 1.1", "Kilo", "fast · sees images"),
     "kilo-auto": ("Kilo free mix", "Kilo", "any free model"),
+    "nova-lite": ("Nova 2 Lite", "Amazon", "fast coder"), "nova-pro": ("Nova Pro", "Amazon", "sees images"),
 }
 
 
@@ -153,7 +155,7 @@ def used_up(model):
         d = json.load(open(os.path.join(HOME, ".claude-free", "used-up.json")))
     except Exception:
         return False
-    prov = {"munito": "munito", "cf": "cloudflare", "kilo": "kilo"}.get(model.split("-")[0], "")
+    prov = {"munito": "munito", "cf": "cloudflare", "kilo": "kilo", "nova": "nova"}.get(model.split("-")[0], "")
     keys = {model, model.replace("-quick", ""), prov,
             "openrouter" if model.startswith(("nemotron", "openrouter")) else ""}
     return any(k and d.get(k, 0) > time.time() for k in keys)
@@ -645,7 +647,7 @@ class Launcher(Gtk.ApplicationWindow):
             else:
                 self.set_banner("❌  OUT OF FREE ENERGY TODAY", "bad",
                                 "Use Claude Pro or Offline until a provider refills (see the cards).")
-            order = ["Munito", "Google Gemini", "Z.ai GLM", "OpenRouter/NVIDIA", "Cloudflare", "Kilo Gateway", "Groq"]
+            order = ["Munito", "Google Gemini", "Z.ai GLM", "OpenRouter/NVIDIA", "Cloudflare", "Kilo Gateway", "Amazon Nova", "Groq"]
             bars.sort(key=lambda b: order.index(b[0]) if b[0] in order else 99)
             for i, (name, frac, status, detail) in enumerate(bars):
                 self.cards_grid.attach(self.energy_card(name, frac, status, detail), i % 2, i // 2, 1, 1)

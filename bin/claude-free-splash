@@ -18,7 +18,7 @@ import time
 RAMP = " .:-=+*o#%&@$"
 THEMES = {   # iris colour (outer, inner), glow, title colour
     "free":  {"iris": ((255, 40, 60), (120, 0, 20)), "glow": (90, 0, 20), "title": (255, 70, 90),
-              "name": "CLAUDE  FREE", "tag": "SUMMONING 7 FREE AIs"},
+              "name": "CLAUDE  FREE", "tag": "SUMMONING 8 FREE AIs"},
     "local": {"iris": ((40, 230, 255), (0, 70, 140)), "glow": (0, 40, 80), "title": (80, 230, 255),
               "name": "CLAUDE  OFFLINE", "tag": "WAKING THE LOCAL MIND"},
 }

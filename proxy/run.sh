@@ -9,6 +9,7 @@ export ZAI_API_KEY="$(cat $K/zai-key 2>/dev/null)"
 export CLOUDFLARE_API_KEY="$(cat $K/cloudflare-key 2>/dev/null)"
 export CF_AI_BASE="https://api.cloudflare.com/client/v4/accounts/$(cat $K/cloudflare-account 2>/dev/null)/ai/v1"
 export MUNITO_API_KEY="$(cat $K/munito-key 2>/dev/null)"
+export NOVA_API_KEY="$(cat $K/nova-key 2>/dev/null)"
 KILO_API_KEY="$(cat $K/kilo-key 2>/dev/null)"   # Kilo's free models also work without a key
 export KILO_API_KEY="${KILO_API_KEY:-anonymous}"
 export LITELLM_LOCAL_MODEL_COST_MAP=True   # start without internet

@@ -236,6 +236,12 @@ def simple_view():
         w(f"  Kilo Gateway         YES   Backup  (about {max(200 - len(k_ok), 0)} of 200 requests left this hour)")
         usable.append("Kilo")
 
+    # --- Amazon Nova (Nova 2 Lite: 500 requests/day, Nova Pro: 250/day for images) ---
+    if os.path.exists(os.path.join(KEYS, "nova-key")):
+        n_ok = [r for r in rows if r.get("provider") == "nova" and r["ok"] and r["_t"] >= window_start("nova") and "nova-2-lite" in r["model"]]
+        w(f"  Amazon Nova          YES   Backup  (about {max(500 - len(n_ok), 0)} of 500 requests left today)")
+        usable.append("Amazon Nova")
+
     # --- Groq (small jobs only) ---
     g = live_groq("openai/gpt-oss-20b") if LIVE else None
     left = f"{g[1]} of {g[0]} left" if g else "limit unknown"
@@ -271,7 +277,7 @@ if first:
     p(f"Counting since {first.strftime('%d %b %H:%M')} (when usage tracking was added).")
 p("")
 
-for prov, title in (("gemini", "GOOGLE GEMINI"), ("openrouter", "OPENROUTER (incl. NVIDIA Nemotron)"), ("groq", "GROQ"), ("zai", "Z.AI (GLM)"), ("munito", "MUNITO (DeepSeek / GLM-5.3, 2M tokens/day per model)"), ("cloudflare", "CLOUDFLARE WORKERS AI (10,000 neurons/day)"), ("kilo", "KILO GATEWAY (free models, 200 requests/hour)")):
+for prov, title in (("gemini", "GOOGLE GEMINI"), ("openrouter", "OPENROUTER (incl. NVIDIA Nemotron)"), ("groq", "GROQ"), ("zai", "Z.AI (GLM)"), ("munito", "MUNITO (DeepSeek / GLM-5.3, 2M tokens/day per model)"), ("cloudflare", "CLOUDFLARE WORKERS AI (10,000 neurons/day)"), ("kilo", "KILO GATEWAY (free models, 200 requests/hour)"), ("nova", "AMAZON NOVA (Nova 2 Lite 500/day, Nova Pro 250/day)")):
     lim_cfg = limits.get(prov, {})
     start = window_start(prov)
     win = [r for r in rows if r.get("provider") == prov and r["_t"] >= start]

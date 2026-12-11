@@ -2,7 +2,7 @@
 
 You are helping someone install **free-claude-code-setup**: Claude Code connected to free AI
 models (Munito, Google Gemini, Z.ai, NVIDIA Nemotron via OpenRouter, Cloudflare Workers AI, Groq,
-Kilo Gateway) through a local LiteLLM translator that picks the model for each request (version 2), plus
+Kilo Gateway, Amazon Nova) through a local LiteLLM translator that picks the model for each request (version 2), plus
 optional offline models (Ollama), while keeping their Claude Pro login separate. Follow this guide
 step by step. Run the checks, read the output, and fix problems with the troubleshooting table.
 Explain things simply: the user may not be technical.
@@ -145,6 +145,11 @@ Where to get the free keys:
 - Groq: https://console.groq.com/keys
 - Kilo Gateway (optional; its `:free` models also work with no key, 200 requests/hour per internet
   address): https://app.kilo.ai → Your Profile → API key at the bottom. Never add credit
+- Amazon Nova: https://nova.amazon.com/dev (Amazon sign-in → Generate Key; "Free" quota tier, no card).
+  OpenAI-compatible at `https://api.nova.amazon.com/v1`. Used: `nova-2-lite-v1` (500/day, 20/min) as `nova-lite`
+  and `nova-pro-v1` (250/day, 5/min, images) as `nova-pro`. `nova-2-pro-v1` is listed but a free key gets
+  "model not found". `claude-free-keys` asks for Nova LAST: tell the user to press Enter on every earlier
+  question, or the key lands in the wrong file
 
 ## 3. Verify
 
@@ -175,7 +180,7 @@ seconds. Or open **Claude Launcher → Scan Models** (key 7): green lamps are on
 | What | Where |
 |---|---|
 | Commands | `~/.config/claude-free/claude-free.sh` (loaded from `~/.bashrc`) |
-| Keys (private) | `~/.claude-free/{munito,gemini,zai,openrouter,cloudflare,groq,kilo,proxy}-key`, `cloudflare-account` |
+| Keys (private) | `~/.claude-free/{munito,gemini,zai,openrouter,cloudflare,groq,kilo,nova,proxy}-key`, `cloudflare-account` |
 | Free / offline Claude Code settings and history | `~/.claude-free/`, `~/.claude-local/` |
 | Translator | `~/.local/share/claude-free-proxy/` (`config.yaml`, `run.sh`, `usage_logger.py`, `venv/`) |
 | Translator service | `~/.config/systemd/user/claude-free-proxy.service` |
