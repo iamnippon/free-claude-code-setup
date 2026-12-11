@@ -64,7 +64,10 @@ def _write(kwargs, ok, response_obj=None):
             "err": err,
         }
         try:
-            if "You are a security monitor" in str(kwargs.get("input") or "")[:20000]:
+            job = _JOB_BY_CALL.get(kwargs.get("litellm_call_id") or slo.get("id") or "")
+            if job and job != "main":
+                line["kind"] = job          # which job the translator chose this model for
+            elif "You are a security monitor" in str(kwargs.get("input") or "")[:20000]:
                 line["kind"] = "check"      # auto mode's safety check (see _is_safety_check)
         except Exception:
             pass
@@ -77,24 +80,68 @@ def _write(kwargs, ok, response_obj=None):
         pass  # logging must never break a request
 
 
-# ---------------- automatic model choice ("auto" / "auto-fast") ----------------
-# Order = best first. A model whose provider said "daily limit reached" is skipped
-# until that provider's reset; a busy model is skipped by LiteLLM's 60 s cooldown and the
-# fallbacks in config.yaml. Edit these lists to change the preference.
-ORDER = {
-    "main":   ["munito-deepseek", "munito-glm", "gemini-lite", "glm-flash", "munito-deepseek-v4", "nova-lite",
-               "nemotron-ultra", "kilo-nemotron", "cf-oss-120b", "kilo-muse", "openrouter-free", "nemotron-fast", "kilo-auto"],
-    "vision": ["vision-gemini", "munito-qwen", "nova-pro", "kilo-muse", "gemma", "openrouter-free"],    # request contains an image
-    "long":   ["gemini-lite", "munito-deepseek", "munito-glm", "glm-flash", "nova-lite", "kilo-muse"],   # very long conversation
-    # Claude Code background jobs (titles, summaries). Groq last: it rejects some of these requests (400).
-    "fast":   ["munito-glm", "glm-flash-quick", "gemini-lite", "nova-lite", "groq-oss-20b"],
-    # auto mode's safety check before a command runs: a big prompt but a yes/no answer, so a capable
-    # mid-tier model (not Groq: its free tier takes only small requests). Keeps the main model's quota.
-    "check":  ["munito-glm", "gemini-lite", "munito-deepseek-v4", "glm-flash", "munito-deepseek", "nova-lite", "cf-oss-120b", "kilo-muse"],
-    # sub-agents (e.g. the explorer): good mid-tier models, so the main model's quota lasts longer
-    "agent":  ["munito-glm", "munito-deepseek-v4", "gemini-lite", "glm-flash", "munito-deepseek", "nova-lite",
-               "nemotron-ultra", "kilo-muse", "kilo-nemotron", "cf-oss-120b", "openrouter-free"],
+# ---------------- automatic model choice: the suitable AI for each job ----------------
+# Every free model has a strengths profile (estimates, 1-5; edit them if you learn better). For each
+# request the translator works out the JOB, scores every model that can do it, and takes the best one
+# that isn't used up or busy. A model whose provider said "daily limit reached" is skipped until that
+# provider's reset; a failing one is skipped for 1-15 minutes (see _mark_busy).
+#   code   how well it writes and fixes code        see    reads pictures (0 = can't)
+#   speed  how fast it answers                      prose  how well it writes documents
+#   supply how much free quota it has (3 plenty, 2 some, 1 scarce)
+#   ctx    how much it can read at once, thousands of tokens
+#   limit  what its free quota counts: "tokens" (Munito: best for tiny jobs) or "requests" (Gemini, Nova,
+#          Kilo, OpenRouter: best for jobs that send a lot and get a short answer, like safety checks)
+#   jobs   jobs it may do at all (Groq only takes small requests; Kilo's mix and OpenRouter's are last resorts)
+STRENGTHS = {
+    "munito-deepseek":    dict(code=5, see=0, speed=4, prose=4, supply=3, ctx=256,  limit="tokens", jobs="main fix long write"),
+    "munito-glm":         dict(code=4, see=0, speed=4, prose=4, supply=3, ctx=200,  limit="tokens", jobs="main fix long write fast check agent explore"),
+    "munito-deepseek-v4": dict(code=4, see=0, speed=4, prose=4, supply=3, ctx=256,  limit="tokens", jobs="main fix long write check agent explore"),
+    "munito-qwen":        dict(code=3, see=4, speed=3, prose=3, supply=3, ctx=128,  limit="tokens", jobs="vision"),
+    "gemini-lite":        dict(code=3, see=0, speed=5, prose=4, supply=3, ctx=1000, limit="requests", jobs="main fix long write fast check agent explore"),
+    "vision-gemini":      dict(code=3, see=5, speed=5, prose=4, supply=3, ctx=1000, limit="requests", jobs="vision"),
+    "gemma":              dict(code=2, see=3, speed=3, prose=3, supply=2, ctx=128,  limit="requests", jobs="vision"),
+    "glm-flash":          dict(code=3, see=0, speed=3, prose=3, supply=2, ctx=200,  limit="none", jobs="main fix long write check agent explore"),
+    "glm-flash-quick":    dict(code=2, see=0, speed=4, prose=3, supply=2, ctx=200,  limit="none", jobs="fast"),
+    "nova-lite":          dict(code=3, see=0, speed=5, prose=3, supply=2, ctx=1000, limit="requests", jobs="main fix long write fast check agent explore"),
+    "nova-pro":           dict(code=2, see=4, speed=3, prose=3, supply=1, ctx=300,  limit="requests", jobs="vision"),
+    "nemotron-ultra":     dict(code=5, see=0, speed=2, prose=4, supply=1, ctx=1000, limit="requests", jobs="main fix agent"),
+    "kilo-nemotron":      dict(code=5, see=0, speed=2, prose=4, supply=2, ctx=1000, limit="requests", jobs="main fix agent"),
+    "kilo-muse":          dict(code=3, see=3, speed=4, prose=3, supply=2, ctx=1000, limit="requests", jobs="main long vision check agent explore"),
+    "cf-oss-120b":        dict(code=3, see=0, speed=3, prose=3, supply=1, ctx=128,  limit="tokens", jobs="main check agent"),
+    "nemotron-fast":      dict(code=2, see=0, speed=5, prose=2, supply=1, ctx=1000, limit="requests", jobs="main"),
+    "groq-oss-20b":       dict(code=2, see=0, speed=5, prose=2, supply=1, ctx=8,    limit="requests", jobs="fast"),
+    "openrouter-free":    dict(code=1, see=2, speed=3, prose=2, supply=1, ctx=200,  limit="requests", jobs="main vision agent"),
+    "kilo-auto":          dict(code=1, see=0, speed=2, prose=2, supply=2, ctx=256,  limit="requests", jobs="main"),
 }
+# How each job weighs the strengths. "spare_best" keeps the top coders (code 5) for the main work.
+JOBS = {
+    "main":    dict(code=3, speed=2, supply=2),           # a normal coding step: good coder with plenty of quota
+    "fix":     dict(code=4, speed=1),                     # the step after a failed command/test: strongest coder
+    "vision":  dict(see=4, speed=1, supply=1),            # the request contains a picture
+    "long":    dict(code=2, supply=2, speed=1),           # very long conversation (only models that can hold it)
+    "write":   dict(prose=3, speed=1, supply=1),          # a document with no tools (claude-write, summaries)
+    "fast":    dict(speed=3, supply=2, code=1, tokens=2),           # Claude Code's small background jobs (titles)
+    "check":   dict(speed=2, supply=2, code=1, spare_best=5, requests=2),   # auto mode's safety check: yes/no answer
+    "agent":   dict(code=2, supply=2, speed=1, spare_best=3),   # sub-agents
+    "explore": dict(speed=2, supply=2, code=1, spare_best=5, requests=2),   # the explorer sub-agent: reads a lot, fast
+}
+
+
+def _ranked(job, tokens=0):
+    """Models that can do this job, best first."""
+    w = JOBS[job]
+    out = []
+    for i, (name, s) in enumerate(STRENGTHS.items()):
+        if job not in s["jobs"].split() or (tokens and s["ctx"] * 1000 < tokens * 1.2):
+            continue
+        score = sum(s.get(k, 0) * v for k, v in w.items() if k in ("code", "see", "speed", "prose", "supply"))
+        score += w.get(s["limit"], 0)      # quota that counts requests or tokens, whichever suits the job
+        if s["code"] >= 5:
+            score -= w.get("spare_best", 0)
+        out.append((-score, i, name))     # ties: the order in STRENGTHS
+    return [n for _, _, n in sorted(out)]
+
+
 PROVIDER = {"gemini-lite": "gemini", "vision-gemini": "gemini", "gemma": "gemini", "gemini-flash": "gemini",
             "glm-flash": "zai", "glm-flash-quick": "zai", "glm-flash-old": "zai",
             "nemotron-ultra": "openrouter", "nemotron-fast": "openrouter", "openrouter-free": "openrouter",
@@ -191,24 +238,76 @@ def _is_safety_check(data):
     return "You are a security monitor" in text[:3000]
 
 
-def _kind(data):
-    kind = {"auto-fast": "fast", "auto-agent": "agent"}.get(data.get("model"), "main")
-    if kind == "main" and _is_safety_check(data):
+_FAIL_TEXT = re.compile(r"Traceback \(most recent call last\)|^\S*(Error|Exception)\b.*:|\bFAILED\b|\b[1-9]\d* (failed|errors?)\b|\btests? failed\b"
+                        r"|command not found|No such file or directory|exit code [1-9]|Exit code [1-9]|error(\[E\d+\])?:", re.M)
+
+
+def _text_of(content):
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        return "\n".join(p.get("text", "") for p in content if isinstance(p, dict) and isinstance(p.get("text"), str))
+    return ""
+
+
+def _last_step_failed(messages):
+    """True when the newest message gives back a failed tool run (error flag, or error text in the output)."""
+    last = (messages or [None])[-1]
+    if not isinstance(last, dict) or last.get("role") != "user" or not isinstance(last.get("content"), list):
+        return False
+    for part in last["content"]:
+        if isinstance(part, dict) and part.get("type") == "tool_result":
+            if part.get("is_error"):
+                return True
+            if _FAIL_TEXT.search(_text_of(part.get("content"))[-4000:]):
+                return True
+    return False
+
+
+def _system_text(data):
+    sysp = data.get("system")
+    return sysp if isinstance(sysp, str) else " ".join(p.get("text", "") for p in sysp or [] if isinstance(p, dict))
+
+
+def _job(data):
+    """What this request is for: main, fix, vision, long, write, fast, check, agent or explore."""
+    asked = data.get("model")
+    if asked == "auto-fast":
+        return "fast"
+    if asked != "auto-agent" and _is_safety_check(data):
         return "check"
     if _has_image(data.get("messages")):
         return "vision"
-    if kind in ("main", "agent") and len(json.dumps(data.get("messages", ""))) + len(json.dumps(data.get("system", ""))) > LONG_CHARS:
+    if asked == "auto-agent":
+        return "explore" if "You are a fast code explorer" in _system_text(data)[:20000] else "agent"
+    if len(json.dumps(data.get("messages", ""))) + len(json.dumps(data.get("system", ""))) > LONG_CHARS:
         return "long"
-    return kind
+    if not data.get("tools"):
+        return "write"
+    if _last_step_failed(data.get("messages")):
+        return "fix"
+    return "main"
 
 
-def _choose(data, kind=None):
-    kind = kind or _kind(data)
+_JOB_BY_CALL = {}   # request id -> job, so usage.log can say what each model was picked for
+
+
+def _remember_job(call_id, job):
+    if call_id:
+        if len(_JOB_BY_CALL) > 500:
+            _JOB_BY_CALL.clear()
+        _JOB_BY_CALL[call_id] = job
+
+
+def _choose(data, job=None):
+    job = job or _job(data)
+    tokens = (len(json.dumps(data.get("messages", ""))) + len(json.dumps(data.get("system", "")))) // 4
+    names = _ranked(job, tokens) or _ranked(job) or _ranked("main")
     used_up = _load_used_up()
-    for name in ORDER[kind]:
+    for name in names:
         if _available(name, used_up):
             return name
-    return ORDER[kind][0]   # everything used up: try the first one anyway (it will say so)
+    return names[0]   # everything used up: try the best one anyway (it will say so)
 
 
 # ---------------- token saving ----------------
@@ -453,7 +552,9 @@ class UsageLogger(CustomLogger):
                 await _text_instead_of_pictures(data.get("messages"))
             if data.get("model") in ("auto", "auto-fast", "auto-agent"):
                 _trim_history(data.get("messages"))
-                data["model"] = _choose(data)
+                job = _job(data)
+                data["model"] = _choose(data, job)
+                _remember_job(data.get("litellm_call_id"), job)
             if str(data.get("model", "")).startswith("local-"):
                 # Offline models on this CPU: hidden thinking takes minutes, so switch it off.
                 data["thinking"] = {"type": "disabled"}

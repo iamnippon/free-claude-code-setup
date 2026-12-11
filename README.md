@@ -1,24 +1,84 @@
-# Free Claude Code: Pro, Free and Offline · Version 2 🎮
+# Free Claude Code: almost 1 billion free AI tokens a month 🎮
 
-Use **Claude Code** (the AI coding assistant) with **free AI models**, or completely **offline**, from a friendly **game-style launcher**. Your **Claude Pro** login stays separate, so you can save Pro for important work.
+Use **Claude Code** (the AI coding assistant) with **8 free AI providers**, or completely **offline**, from a game-style launcher. **No credit card, no paid plan.** Your **Claude Pro** login stays separate, so you save Pro for the hard work.
 
-🐧 **Linux** · 🍎 **macOS** ([Mac users](#mac-users)) · 🪟 **Windows 10/11** through WSL ([Windows users](#windows-users))
+| | |
+|---|---|
+| 🎁 **Free AI** | **~960M tokens a month** (about 32M a day, roughly 60–320 coding tasks a day) |
+| 💳 **Cost** | **$0**. Every provider has a free tier with no card |
+| 🧠 **Smart** | Picks the right AI for each step: the strongest coder to fix a failing test, a fast one to read files, one that can see for pictures |
+| 💸 **Efficient** | **42% fewer tokens** than version 1 on the same real task: each free token goes ~1.7× further |
+| 🔁 **Never stuck** | When one AI runs out or is busy, the next takes over by itself |
+| 🔒 **Safe** | Your Pro login is never touched; keys stay only on your computer |
+| 💻 **Runs on** | 🐧 Linux · 🍎 macOS ([Mac users](#mac-users)) · 🪟 Windows 10/11 through WSL ([Windows users](#windows-users)) |
 
 ![Demo: pick a mode, check energy, scan models, and watch the HUD switch AIs](docs/demo.gif)
 
 <sub>▶ [Watch the full-quality video](docs/demo.mp4)</sub>
 
-**What's new in version 2**
-- 🧠 **One AI that picks the model for you.** Eight free providers: Munito, Google Gemini, Z.ai, NVIDIA (via OpenRouter), Cloudflare, Groq, Kilo Gateway and Amazon Nova. When one runs out, the next takes over by itself.
-- ⚡ **Up to ~300 million free tokens a month** (about 10 million a day) when you add all the keys.
-- 💸 **Uses about half the tokens**: old outputs and images are shrunk before they are re-sent.
-- 🎮 **Game-style launcher and terminal**: see how much energy each AI has left, what it's used for and when it refills.
+## ⚡ Quick start (about 10 minutes)
+
+1. **Install:** open a Terminal and run
+   ```bash
+   curl -fsSL https://raw.githubusercontent.com/iamnippon/free-claude-code-setup/main/setup.sh | bash
+   ```
+2. **Add free keys** when it asks: at least one. ⭐ [Munito](https://munito.ai) and ⭐ [Google Gemini](https://aistudio.google.com/apikey) give the most ([all 8](#2-get-your-free-keys-10-minutes)).
+3. **Use it:** open **Claude Launcher**, or type `claude-free` in your project folder.
+
+Step-by-step help: [Will it work on my computer?](#3-will-it-work-on-my-computer) · [Install in detail](#4-install-about-10-minutes) · [How to use it](#5-how-to-use-it)
 
 > Unofficial community setup, not made by or affiliated with Anthropic.
 
 ---
 
-## 1. Will it work on my computer?
+## 1. How much free AI do I get?
+
+With **all eight providers**, roughly:
+
+| | Per day | Per month |
+|---|---|---|
+| Munito (3 coding models × 2M) | ~6M tokens | ~180M |
+| Google Gemini, Z.ai, OpenRouter, Cloudflare, Groq together | ~4M tokens | ~120M |
+| Kilo Gateway (2 busy hours a day × ~4.5M) | ~9M tokens | ~270M |
+| Amazon Nova (Nova 2 Lite: 500 requests × ~26K) | ~13M tokens | ~390M |
+| **Total** | **~32M tokens** | **~960M tokens: almost 1 billion** |
+
+**Almost 1 billion tokens a month (~960M), totally free:** no card, no paid plan, no trial that runs out. About 20M a day comes from published limits (Munito's tokens, Nova's requests); the rest depends on Gemini and Z.ai, which don't publish exact limits, and on how much you use Kilo. One normal coding task uses about 100K–500K tokens, so that's roughly **60–320 tasks a day**. Providers change their free limits often.
+
+**Supply is only half of it.** Without a token manager, a coding agent burns through any amount: it re-sends its instructions, tool list and old file contents on every step. Claude Free's translator manages every request centrally (see *How it saves tokens* below): it trims what's re-sent, keeps conversations on one AI so its cache is re-used, sends text instead of pictures, and moves small jobs to cheaper models. Measured on the same real task, version 2.6 sent **42% fewer tokens than version 1** (1,861,777 → 1,086,376), so each of those almost 1 billion tokens goes about **1.7× further**.
+
+<details>
+<summary><b>Where these numbers come from</b> (requests to tokens, refill times)</summary>
+
+**Kilo in tokens:** Kilo counts requests (200 an hour), not tokens. In our usage log, one Claude Free step averaged **26,155 tokens**, or **18,801** when small background jobs are counted too (776 requests). So 200 requests ≈ **4–5M tokens an hour**. It's a backup, used only when the others are busy or used up, so most days it adds much less. The 200 are per internet address: everyone on your Wi-Fi shares them.
+
+**Nova in tokens:** Amazon also counts requests: 500 a day on Nova 2 Lite (20 a minute), plus 250 a day on Nova Pro, which is kept for pictures and not counted in the table. At the same ~26,000 tokens per step, 500 requests ≈ **13M tokens a day**. In a real test task (write and run a Python script), Nova 2 Lite used 3 steps and 27,732 tokens, so short tasks use much less per step.
+
+**Refill times:** Munito, OpenRouter and Cloudflare at midnight UTC · Gemini at midnight US Pacific · Groq every 24 hours · Kilo Gateway every hour · Amazon Nova daily (Amazon doesn't say at what time).
+</details>
+
+---
+
+## 2. Get your free keys (10 minutes)
+
+You need **at least one**. Every extra key adds more free AI per day. None need a credit card.
+
+| | Provider | Get a free key | Free per day | Used for |
+|---|---|---|---|---|
+| 🧠 | ⭐ **Munito AI** | https://munito.ai → API keys | ~6M tokens | Main brain: writes your code |
+| 👁 | ⭐ **Google Gemini** | https://aistudio.google.com/apikey | ~1,000 requests | Reads images, first backup |
+| ⚡ | **Z.ai (GLM)** | https://z.ai/manage-apikey/apikey-list | not published | Fast backup |
+| 🐉 | **OpenRouter** (NVIDIA) | https://openrouter.ai/settings/keys | ~50 requests | Big-model backup. Set the key's **credit limit to 0** |
+| ☁ | **Cloudflare Workers AI** | https://dash.cloudflare.com/profile/api-tokens | ~20–25 big requests | Emergency backup. Needs a token *and* your account ID |
+| 🏃 | **Groq** | https://console.groq.com/keys | 1,000 small requests | Small background jobs |
+| 🪁 | **Kilo Gateway** *(optional)* | https://app.kilo.ai → Your Profile → API key | 200 requests **per hour** (~4–5M tokens) | Backup: NVIDIA Nemotron 550B and Meta Muse Ember (reads images). Works even without a key. Don't add credit |
+| 📦 | **Amazon Nova** | https://nova.amazon.com/dev → sign in → Generate Key | 500 requests on Nova 2 Lite (~13M tokens) + 250 on Nova Pro | Backup coder (Nova 2 Lite) and reads images (Nova Pro). Needs an Amazon account, no card |
+
+Keep your keys private and never post them online.
+
+---
+
+## 3. Will it work on my computer?
 
 | | Free mode (online) | Offline mode | Offline "big" model |
 |---|---|---|---|
@@ -44,7 +104,7 @@ Runs **directly on macOS**, no extra system needed.
 | **Disk** | About **6 GB** free (the installer adds Homebrew, Python and the launcher's window toolkit) | Apple menu → System Settings → General → Storage |
 | **Account** | An **administrator** account (to install Homebrew) | System Settings → Users & Groups |
 
-**Install:** press <kbd>Cmd</kbd>+<kbd>Space</kbd>, type **Terminal**, press Enter, and follow [3. Install](#3-install-about-10-minutes) below. Paste with <kbd>Cmd</kbd>+<kbd>V</kbd>. The first time it can take 15–20 minutes:
+**Install:** press <kbd>Cmd</kbd>+<kbd>Space</kbd>, type **Terminal**, press Enter, and follow [4. Install](#4-install-about-10-minutes) below. Paste with <kbd>Cmd</kbd>+<kbd>V</kbd>. The first time it can take 15–20 minutes:
 - A window may ask to install Apple's **Command Line Tools**: click **Install** and wait. The installer continues by itself.
 - If you don't have **Homebrew** (the usual Mac package manager), it installs it. Type your Mac password and press <kbd>Return</kbd> when asked.
 
@@ -77,33 +137,14 @@ Not supported: Windows 7, 8 and 8.1, 32-bit Windows, and computers where your sc
    wsl --install -d Ubuntu
    ```
 2. **Restart** your computer. Ubuntu opens by itself; choose a username and password (they're only for Ubuntu).
-3. In the **Ubuntu** window, follow [3. Install](#3-install-about-10-minutes) below, same as Linux.
+3. In the **Ubuntu** window, follow [4. Install](#4-install-about-10-minutes) below, same as Linux.
    - The first time, the installer may ask you to restart WSL: close Ubuntu, run `wsl --shutdown` in PowerShell, open **Ubuntu** from the Start menu, and run the install line again.
 
 **Using it on Windows:** open **Ubuntu** from the Start menu, then type `claude-launcher` (it may also appear in the Start menu as *Claude Launcher*). Keep your projects inside Ubuntu, e.g. `~/projects`, not on `C:`, because it's much faster. To open files Claude made (PDF, Word, slides…) in Windows, type `explorer.exe .` in that folder, or find them in File Explorer under **Linux → Ubuntu → home**.
 
 ---
 
-## 2. Get your free keys (10 minutes)
-
-You need **at least one**. Every extra key adds more free AI per day. None need a credit card.
-
-| | Provider | Get a free key | Free per day | Used for |
-|---|---|---|---|---|
-| 🧠 | ⭐ **Munito AI** | https://munito.ai → API keys | ~6M tokens | Main brain: writes your code |
-| 👁 | ⭐ **Google Gemini** | https://aistudio.google.com/apikey | ~1,000 requests | Reads images, first backup |
-| ⚡ | **Z.ai (GLM)** | https://z.ai/manage-apikey/apikey-list | not published | Fast backup |
-| 🐉 | **OpenRouter** (NVIDIA) | https://openrouter.ai/settings/keys | ~50 requests | Big-model backup. Set the key's **credit limit to 0** |
-| ☁ | **Cloudflare Workers AI** | https://dash.cloudflare.com/profile/api-tokens | ~20–25 big requests | Emergency backup. Needs a token *and* your account ID |
-| 🏃 | **Groq** | https://console.groq.com/keys | 1,000 small requests | Small background jobs |
-| 🪁 | **Kilo Gateway** *(optional)* | https://app.kilo.ai → Your Profile → API key | 200 requests **per hour** (~4–5M tokens) | Backup: NVIDIA Nemotron 550B and Meta Muse Ember (reads images). Works even without a key. Don't add credit |
-| 📦 | **Amazon Nova** | https://nova.amazon.com/dev → sign in → Generate Key | 500 requests on Nova 2 Lite (~13M tokens) + 250 on Nova Pro | Backup coder (Nova 2 Lite) and reads images (Nova Pro). Needs an Amazon account, no card |
-
-Keep your keys private and never post them online.
-
----
-
-## 3. Install (about 10 minutes)
+## 4. Install (about 10 minutes)
 
 **Step 1.** Open the **Terminal**: press <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>T</kbd>.
 
@@ -124,7 +165,7 @@ Already on version 1? Run the same line again. Your keys are kept; then run `cla
 
 ---
 
-## 4. How to use it
+## 5. How to use it
 
 ### The launcher
 
@@ -219,29 +260,9 @@ Claude Pro has usage limits. When you hit one in the middle of a task, you don't
 - **Private or client code:** run `claude-continue --private` once in that project. From then on it continues **Offline** (or Pro), never on free cloud AIs.
 - **Good to know:** the free AI is not as strong as Pro. It's good at clear next steps, less good at hard design decisions, so a clear save point helps a lot.
 
-## 5. How much free AI do I get?
+---
 
-With **all eight providers**, roughly:
-
-| | Per day | Per month |
-|---|---|---|
-| Munito (3 coding models × 2M) | ~6M tokens | ~180M |
-| Google Gemini, Z.ai, OpenRouter, Cloudflare, Groq together | ~4M tokens | ~120M |
-| Kilo Gateway (2 busy hours a day × ~4.5M) | ~9M tokens | ~270M |
-| Amazon Nova (Nova 2 Lite: 500 requests × ~26K) | ~13M tokens | ~390M |
-| **Total** | **~32M tokens** | **~960M tokens** |
-
-**~960 million free tokens a month.** About 20M a day comes from published limits (Munito's tokens, Nova's requests); the rest depends on Gemini and Z.ai, which don't publish exact limits, and on how much you use Kilo. One normal coding task uses about 100K–500K tokens, so that's roughly **60–320 tasks a day**. Providers change their free limits often.
-
-**Supply is only half of it.** Without a token manager, a coding agent burns through any amount: it re-sends its instructions, tool list and old file contents on every step. Claude Free's translator manages every request centrally (see *How it saves tokens* below): it trims what's re-sent, keeps conversations on one AI so its cache is re-used, sends text instead of pictures, and moves small jobs to cheaper models. Measured on the same real task, version 2.6 sent **42% fewer tokens than version 1** (1,861,777 → 1,086,376), so each of those 960M tokens goes about **1.7× further**.
-
-**Kilo in tokens:** Kilo counts requests (200 an hour), not tokens. In our usage log, one Claude Free step averaged **26,155 tokens**, or **18,801** when small background jobs are counted too (776 requests). So 200 requests ≈ **4–5M tokens an hour**. It's a backup, used only when the others are busy or used up, so most days it adds much less. The 200 are per internet address: everyone on your Wi-Fi shares them.
-
-**Nova in tokens:** Amazon also counts requests: 500 a day on Nova 2 Lite (20 a minute), plus 250 a day on Nova Pro, which is kept for pictures and not counted in the table. At the same ~26,000 tokens per step, 500 requests ≈ **13M tokens a day**. In a real test task (write and run a Python script), Nova 2 Lite used 3 steps and 27,732 tokens, so short tasks use much less per step.
-
-**Refill times:** Munito, OpenRouter and Cloudflare at midnight UTC · Gemini at midnight US Pacific · Groq every 24 hours · Kilo Gateway every hour · Amazon Nova daily (Amazon doesn't say at what time).
-
-### How it saves tokens
+## 6. How it saves tokens
 
 Every step Claude takes re-sends its instructions and tool list before your actual work. Version 2.4 measured and cut that fixed load:
 
@@ -254,7 +275,7 @@ Every step Claude takes re-sends its instructions and tool list before your actu
 - **Only the tools free models use well:** Bash, Read, Edit, Write, Glob, Grep and Agent. Tools that never work on free models, like web search, are left out. Need all of them? `CLAUDE_FREE_TOOLS=all claude-free`.
 - **Caching:** a conversation stays on the same AI unless it runs out, so the provider can re-use the repeated start of each request. The HUD shows **♻ % cached** for each reply.
 - **Explorer sub-agent:** for "where is X / how does Y work", Claude can send an *explorer* that reads files in its own separate context and returns only a short summary. All that reading never enters your main conversation.
-- **Sub-agents use a mid-tier model** (Munito GLM first), so the main model's daily quota lasts longer.
+- **Each job goes to the AI that suits it** (see *How it works* below): the step after a failed test goes to the strongest coder, the explorer and safety checks go to providers that count requests instead of tokens (one big read costs one request, not 30,000 tokens of Munito's quota), and other sub-agents use a mid-tier model, so the main model's daily quota lasts longer.
 - **Auto mode's safety check is cheaper.** In auto permission mode, Claude Code asks the AI "is this command safe?" before running it, and each check sends ~30,000 tokens. Read-only commands such as `pdfinfo`, `file`, `wc`, `git log`, `git diff`, `fc-list` and common `--version` checks are pre-allowed, so they skip the check, also when chained with `&&`, `;` or `|`. The free AI is told to prefer such simple commands over loops and `python -c` when it only looks around. Any other check goes to a mid-tier model, not your main one, and the HUD doesn't count it as a move. Your own allow rules in `~/.claude-free/settings.json` are kept. **Offline** uses "ask me" mode instead, and **from 15 January 2027** Claude Free does too, because Claude Code then checks auto mode actions only on Anthropic's servers.
 - **Files are read in their cheapest form.** `claude-peek` turns any file into text before the AI reads it: PDF, Word, Excel, PowerPoint, OpenDocument, HTML, CSV and EPUB become plain text, images give their text (OCR), and big code files give an outline with line numbers, so only the needed lines are read. The free AI is told to use it first. That keeps the conversation on the main model with its cache, instead of switching to a vision model for page pictures. A 3-page PDF is about 2,300 tokens as text, and an 800-line code file's outline is about 4% of the file.
 - **Text instead of pictures, automatically.** Even when the AI reads an image or PDF file directly, the translator checks it first. If it's mostly text (OCR for images, the text layer for PDFs), it sends the text instead of the pictures, so the task stays on the same AI with its cache. Measured on a screenshot: 7,488 → 277 new tokens. If the AI needs to *see* it (layout, photo, chart, design), it reads the file again and gets the real picture. If the AI already ran `claude-peek` on that file, its first read gets the picture straight away. Images you paste into the chat are never changed. Turn it off with `CLAUDE_FREE_OCR_FIRST=0` in the translator's environment.
@@ -322,17 +343,22 @@ More problems and fixes: [AGENTS.md](AGENTS.md#troubleshooting).
 
 Claude Code can talk to any Anthropic-compatible server. `claude-free` points it at a small local translator (LiteLLM on `127.0.0.1:4000`). For every request, the translator:
 
-1. Picks the kind of job: **main** (coding), **vision** (has an image), **long** (very long conversation) or **fast** (small background job).
-2. Takes the first model for that job that hasn't used up its daily limit:
+1. Works out the **job** of this one step, even in the middle of a task:
 
-| Job | Order |
-|---|---|
-| Main | Munito DeepSeek → Munito GLM → Gemini Flash-Lite → Z.ai GLM → Munito DeepSeek-V4 → Amazon Nova 2 Lite → NVIDIA Nemotron → Kilo Nemotron → Cloudflare gpt-oss → Kilo Muse → OpenRouter → Kilo free mix |
-| Images | Gemini → Munito Qwen → Amazon Nova Pro → Kilo Muse → Gemma → OpenRouter |
-| Long | Gemini Flash-Lite → Munito DeepSeek → Munito GLM → Z.ai GLM → Amazon Nova 2 Lite → Kilo Muse (1M context) |
-| Fast | Munito GLM → Z.ai GLM → Gemini Flash-Lite → Amazon Nova 2 Lite → Groq gpt-oss-20b |
+| Job | When | Best suited (first choices today) |
+|---|---|---|
+| Main | a normal coding step | good coder with plenty of quota: Munito DeepSeek → Munito GLM → Munito DeepSeek-V4 → Gemini → Nova 2 Lite |
+| **Fix** | the step right after a failed command or test | the **strongest coder** left: Munito DeepSeek → NVIDIA Nemotron 550B → Kilo Nemotron |
+| Images | the request has a picture | best at seeing: Gemini → Munito Qwen → Nova Pro → Kilo Muse |
+| Long | a very long conversation | only models that can hold it, best coder first |
+| Write | a document with no tools (`claude-write`) | best writer: Gemini → Munito DeepSeek |
+| Explore | the explorer sub-agent reading files | fast, big memory, quota counted per request: Gemini → Nova 2 Lite |
+| Check | auto mode's "is this command safe?" | fast, quota counted per request: Gemini → Nova 2 Lite |
+| Fast | titles and summaries | fast, quota counted in tokens: Munito GLM → Gemini |
 
-3. If a model is busy or hits its limit, switches to the next one and remembers it until the provider's refill time.
+2. Scores every AI for that job from its **strengths** (coding, seeing, speed, writing, how much it can read, how much free quota it has, and whether that quota counts requests or tokens) and takes the best one that isn't used up or busy. The strengths are a table at the top of `~/.local/share/claude-free-proxy/usage_logger.py` (`STRENGTHS`, `JOBS`); edit it to change who does what.
+3. Keeps the main thread on one AI otherwise, so the provider's cache keeps working; after a fix step it goes straight back.
+4. If a model is busy or hits its limit, switches to the next one and remembers it until the provider's refill time. `usage.log` says which job each request was for (`"kind"`).
 
 To force one model: `CLAUDE_FREE_MODEL=<name> claude-free`; list them with `claude-free-models`. Edit `~/.local/share/claude-free-proxy/config.yaml` to add or swap models.
 
@@ -345,8 +371,9 @@ Each command uses its own settings folder (`~/.claude-free`, `~/.claude-local`),
 
 ## Version history
 
-### Unreleased: Amazon Nova
-- **New free provider: Amazon Nova.** A free key from nova.amazon.com/dev (no card) gives **500 requests a day on Nova 2 Lite** (20 a minute) and 250 on Nova Pro. Nova 2 Lite comes right after Munito DeepSeek-V4 in `auto`, so it takes over when Munito and Gemini run low; Nova Pro reads pictures. Free supply goes from ~570M to **~960M tokens a month**. Save the key with `claude-free-keys` (it asks for Amazon Nova last). Tested through the translator: a tool call on both models, a red test picture named correctly by Nova Pro (Nova 2 Lite said "black", so it gets no pictures), and a real Claude Free task, writing and running a Python script, done correctly on Nova 2 Lite in **61 s, 3 steps, 27,732 tokens**. Nova 2 Pro is listed on the keys page but a free key gets "model not found", so it isn't used.
+### Unreleased: Amazon Nova, and the right AI for each job
+- **The right AI for each job, even inside one task.** Instead of one fixed order, every AI has a strengths profile (coding, seeing pictures, speed, writing, memory, free quota) and each step is matched to the job it is: a normal coding step, **fixing after a failed command or test** (goes to the strongest coder left), reading for the explorer, a safety check, a document, a picture or a title. Jobs that send a lot and get a short answer (safety checks, the explorer) now go to providers that count requests instead of tokens, so they no longer eat Munito's daily tokens. Measured on a "run the tests, fix the bug" task with Munito DeepSeek used up: the step after the failing test went to NVIDIA Nemotron 550B, the rest stayed on Munito, tests passed; 5 steps and **28,003 tokens vs 27,158 before (+3%)**, because the stronger model counts the same text as slightly more tokens. An explorer question was answered correctly with its ~17,000 tokens of reading on Gemini's request quota instead of Munito's.
+- **New free provider: Amazon Nova.** A free key from nova.amazon.com/dev (no card) gives **500 requests a day on Nova 2 Lite** (20 a minute) and 250 on Nova Pro. Nova 2 Lite comes right after Munito DeepSeek-V4 in `auto`, so it takes over when Munito and Gemini run low; Nova Pro reads pictures. Free supply goes from ~570M to **almost 1 billion tokens a month** (~960M). Save the key with `claude-free-keys` (it asks for Amazon Nova last). Tested through the translator: a tool call on both models, a red test picture named correctly by Nova Pro (Nova 2 Lite said "black", so it gets no pictures), and a real Claude Free task, writing and running a Python script, done correctly on Nova 2 Lite in **61 s, 3 steps, 27,732 tokens**. Nova 2 Pro is listed on the keys page but a free key gets "model not found", so it isn't used.
 
 ### Version 2.6: a token diet, a new free provider, and safer Offline
 - **New free provider: Kilo Gateway.** 200 free requests an hour, no card, and it works even without a key (`claude-free-keys` asks for an optional one). It adds a second NVIDIA Nemotron 550B with its own limit, and Meta Muse Ember 1.1 (reads images, 1M-token context). Both come after the existing backups in `auto`, so your other models are used first. Free supply goes from ~300M to **~570M tokens a month** (counting 2 busy Kilo hours a day). Tested: a tool call on each model, a red test picture named correctly by Muse, and a real Claude Free task (write and run a Python script) done correctly on each model alone: Nemotron 79 s, Muse 62 s. Like most free providers here, Kilo's free models may keep prompts to improve their models.

@@ -23,12 +23,17 @@ Explain things simply: the user may not be technical.
 
 - `claude-free` passes `--tools Bash,Read,Edit,Write,Glob,Grep,Agent` (override: `CLAUDE_FREE_TOOLS=all` or a list).
   Sub-agents use the `auto-agent` model group (mid-tier). An `explorer` agent lives in `~/.claude-free/agents/`.
+- Model choice is per step, by job: `_job()` in `usage_logger.py` picks main, fix (newest tool_result has `is_error`
+  or error text such as a Traceback, "2 failed", "error:"), vision, long, write (no tools), fast, check, agent or
+  explore (system prompt "You are a fast code explorer"). `_ranked()` scores the `STRENGTHS` table with the job's
+  `JOBS` weights (code, see, speed, prose, supply, ctx, and whether quota counts tokens or requests) and skips used-up
+  or busy models. The job is logged as `"kind"` in `usage.log` (absent = main). Edit the tables, not lists.
 - The translator removes the `# userEmail` section from requests and logs `cached` prompt tokens in `usage.log`.
 - `/savepoint` (in `~/.claude`, `~/.claude-free`, `~/.claude-local` `commands/`) writes `.claude/PROGRESS.md`.
   `claude-continue [--local|--pro|--private]` continues from it, or builds `.claude/PROGRESS.auto.md` locally
   from the newest session transcript for the folder. A `.claude/private` file forces Offline/Pro.
 - Auto mode's safety-check requests (system prompt "You are a security monitor", no tools) are routed to the
-  `check` list in `usage_logger.py` and logged with `"kind": "check"`. Free/Offline settings pre-allow a short list of
+  `check` job in `usage_logger.py` and logged with `"kind": "check"`. Free/Offline settings pre-allow a short list of
   read-only Bash commands (`permissions.allow`) so they skip the check; the installer adds them without removing yours.
 - `claude-peek FILE` prints any file cheaply (documents as text, images via OCR, big code as an outline). It is
   pre-allowed (`Bash(claude-peek:*)`) and a marked "reading tips" block in `~/.claude-free/CLAUDE.md` and
