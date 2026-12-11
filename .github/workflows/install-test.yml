@@ -58,6 +58,11 @@ jobs:
           if command -v google-chrome || test -d "/Applications/Google Chrome.app"; then ~/.local/bin/claude-make t.md t.pdf; fi
           ~/.local/bin/claude-peek t.docx | grep -q Hello
           ~/.local/bin/claude-peek t.pptx | grep -q "Slide two"
+          python3 -c "open('big.html','w').write('<p>'+'word '*20000+'</p>')"
+          ~/.local/bin/claude-peek big.html | tail -1 | grep -q "Next part: claude-peek --from"
+          mkdir -p proj/src && touch proj/src/a.py proj/src/b.py proj/src/c.js
+          (cd proj && echo "{\"cwd\": \"$PWD\"}" | ~/.local/bin/claude-free-map --session | grep -q "A map of this project")
+          test ! -e proj/CLAUDE.md && test ! -e proj/.claude
           ! ~/.local/bin/claude-make t.md /tmp/x.pdf
           CLAUDE_MAKE_PDF_ENGINE=weasyprint ~/.local/bin/claude-make t.md t-w.pdf   # no-browser path (Windows/WSL)
           CLAUDE_MAKE_PDF_ENGINE=weasyprint ~/.local/bin/claude-make t.md t-fit.pdf --pages 1
@@ -77,6 +82,8 @@ jobs:
           assert l["permissions"].get("defaultMode") == "default", "Offline should start in ask-me mode"
           assert "Bash(javac -version)" in l["permissions"]["allow"]
           assert any("claude-free-fixpath" in h["command"] for e in s["hooks"]["PreToolUse"] for h in e["hooks"]), "no path fixer"
+          assert any("claude-free-map --session" in h["command"] for e in s["hooks"]["SessionStart"] for h in e["hooks"]), "no map hook"
+          assert any(x.endswith("/.claude-free/maps") for x in s["permissions"]["additionalDirectories"]), "maps not readable"
           assert not any(x in dirs for x in ("/usr/local", "/opt/homebrew", "/Applications")), "writable folder added"
           # folders are only added where the user cannot write (on CI runners /opt is writable, so none may be added)
           assert not any(os.access(x, os.W_OK) for x in dirs), "a writable folder was added"

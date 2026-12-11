@@ -45,6 +45,9 @@ def _write(kwargs, ok, response_obj=None):
             elif any(x in msg for x in ("PerDay", "per-day", "per day", "1113", "daily_limit", "daily limit", "neurons")):
                 err = err + " daily-limit"
                 _mark_used_up(slo.get("custom_llm_provider") or "", slo.get("model_group") or "")
+            elif "Rate limit exceeded for free models" in msg:   # Kilo: 200 free requests/hour per internet address
+                err = err + " hourly-limit"
+                _mark_used_up(slo.get("custom_llm_provider") or "", slo.get("model_group") or "")
         if not ok:
             _mark_busy(slo.get("model_group") or "", err)
         else:
@@ -80,25 +83,26 @@ def _write(kwargs, ok, response_obj=None):
 # fallbacks in config.yaml. Edit these lists to change the preference.
 ORDER = {
     "main":   ["munito-deepseek", "munito-glm", "gemini-lite", "glm-flash", "munito-deepseek-v4",
-               "nemotron-ultra", "cf-oss-120b", "openrouter-free", "nemotron-fast"],
-    "vision": ["vision-gemini", "munito-qwen", "gemma", "openrouter-free"],    # request contains an image
-    "long":   ["gemini-lite", "munito-deepseek", "munito-glm", "glm-flash"],   # very long conversation
+               "nemotron-ultra", "kilo-nemotron", "cf-oss-120b", "kilo-muse", "openrouter-free", "nemotron-fast", "kilo-auto"],
+    "vision": ["vision-gemini", "munito-qwen", "kilo-muse", "gemma", "openrouter-free"],    # request contains an image
+    "long":   ["gemini-lite", "munito-deepseek", "munito-glm", "glm-flash", "kilo-muse"],   # very long conversation
     # Claude Code background jobs (titles, summaries). Groq last: it rejects some of these requests (400).
     "fast":   ["munito-glm", "glm-flash-quick", "gemini-lite", "groq-oss-20b"],
     # auto mode's safety check before a command runs: a big prompt but a yes/no answer, so a capable
     # mid-tier model (not Groq: its free tier takes only small requests). Keeps the main model's quota.
-    "check":  ["munito-glm", "gemini-lite", "munito-deepseek-v4", "glm-flash", "munito-deepseek", "cf-oss-120b"],
+    "check":  ["munito-glm", "gemini-lite", "munito-deepseek-v4", "glm-flash", "munito-deepseek", "cf-oss-120b", "kilo-muse"],
     # sub-agents (e.g. the explorer): good mid-tier models, so the main model's quota lasts longer
     "agent":  ["munito-glm", "munito-deepseek-v4", "gemini-lite", "glm-flash", "munito-deepseek",
-               "nemotron-ultra", "cf-oss-120b", "openrouter-free"],
+               "nemotron-ultra", "kilo-muse", "kilo-nemotron", "cf-oss-120b", "openrouter-free"],
 }
 PROVIDER = {"gemini-lite": "gemini", "vision-gemini": "gemini", "gemma": "gemini", "gemini-flash": "gemini",
             "glm-flash": "zai", "glm-flash-quick": "zai", "glm-flash-old": "zai",
             "nemotron-ultra": "openrouter", "nemotron-fast": "openrouter", "openrouter-free": "openrouter",
             "groq-oss-20b": "groq", "groq-oss-120b": "groq",
             "munito-deepseek": "munito", "munito-deepseek-v4": "munito", "munito-glm": "munito", "munito-qwen": "munito",
-            "cf-oss-120b": "cloudflare", "cf-glm-flash": "cloudflare"}
-ACCOUNT_WIDE = {"openrouter", "cloudflare"}   # one daily limit for the whole account
+            "cf-oss-120b": "cloudflare", "cf-glm-flash": "cloudflare",
+            "kilo-nemotron": "kilo", "kilo-muse": "kilo", "kilo-auto": "kilo"}
+ACCOUNT_WIDE = {"openrouter", "cloudflare", "kilo"}   # one limit for the whole account (Kilo: per internet address)
 USED_UP_FILE = os.path.expanduser("~/.claude-free/used-up.json")
 LONG_CHARS = 120_000 * 4      # about 120K tokens
 
@@ -110,7 +114,7 @@ def _next_reset(provider):
         return (pt + dt.timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0).timestamp()
     if provider in ("openrouter", "munito", "cloudflare"):  # midnight UTC
         return (now + dt.timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0).timestamp()
-    return time.time() + 3600     # others (Z.ai, Groq): look again in 1 hour
+    return time.time() + 3600     # others (Z.ai, Groq, Kilo's hourly limit): look again in 1 hour
 
 
 def _load_used_up():
@@ -145,7 +149,7 @@ _FAIL_SIGNS = ("500", "502", "503", "504", "529", "408", "429", "Timeout", "Serv
 
 
 def _mark_busy(group, err):
-    if not group or "daily-limit" in err or "RouterRateLimitError" in err:   # the router's own cooldown is not a new failure
+    if not group or "daily-limit" in err or "hourly-limit" in err or "RouterRateLimitError" in err:   # the router's own cooldown is not a new failure
         return
     if any(x in err for x in _FAIL_SIGNS):
         _strikes[group] = _strikes.get(group, 0) + 1
@@ -170,7 +174,7 @@ def _has_image(messages):
         if isinstance(c, list):
             for part in c:
                 if isinstance(part, dict):
-                    if part.get("type") in ("image", "image_url"):
+                    if part.get("type") in ("image", "image_url", "document"):
                         return True
                     if part.get("type") == "tool_result" and _has_image([{"content": part.get("content")}]):
                         return True
@@ -207,14 +211,19 @@ def _choose(data, kind=None):
 
 
 # ---------------- token saving ----------------
-# Claude Code re-sends the WHOLE conversation on every step. Old file contents,
-# command output and images are the bulk of it, and the model has already seen
-# and used them. So in older messages (all but the last KEEP_RECENT) we:
-#   - replace images with a short note (the model already described them)
-#   - shorten long tool outputs to their start and end
-# The model can always read the file / run the command again if it needs it.
-KEEP_RECENT = 6
-OLD_OUTPUT_MAX = 4000      # characters kept from an old tool output (about 1,000 tokens)
+# Claude Code re-sends the WHOLE conversation on every step, and free providers count every token sent
+# (also the ones they serve from cache) against the daily limit. Old command output and file contents
+# are the bulk of it, and the model has already used them. So:
+#   - the last KEEP_RESULTS tool outputs stay whole;
+#   - older ones become a one-line note (first line + size): the model can run/read again if needed;
+#   - big Write/Edit inputs that belong to those old steps become a short note too;
+#   - old images/documents become a note.
+# The trim point only moves every TRIM_CHUNK outputs, so for several steps in a row the start of the
+# conversation stays byte-for-byte the same and the provider's cache keeps working.
+KEEP_RESULTS = 6
+TRIM_CHUNK = 8
+SMALL_OUTPUT = 400        # outputs shorter than this are kept: a note would save almost nothing
+OLD_OUTPUT_MAX = 4000     # last-resort cap for old plain text (e.g. long old answers)
 
 
 def _shorten(text):
@@ -225,31 +234,49 @@ def _shorten(text):
     return f"{head}\n[... {cut:,} characters of this old output hidden to save tokens; read/run again if needed ...]\n{tail}"
 
 
-def _trim_block(block):
-    if not isinstance(block, dict):
-        return block
-    t = block.get("type")
-    if t in ("image", "image_url", "document"):
-        return {"type": "text", "text": "[image/document shown earlier in the conversation; removed to save tokens]"}
-    if t == "text" and isinstance(block.get("text"), str):
-        block["text"] = _shorten(block["text"])
-    if t == "tool_result":
-        c = block.get("content")
-        if isinstance(c, str):
-            block["content"] = _shorten(c)
-        elif isinstance(c, list):
-            block["content"] = [_trim_block(x) for x in c]
-    return block
+def _result_text(content):
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        return "\n".join(x.get("text", "") for x in content if isinstance(x, dict) and x.get("type") == "text")
+    return ""
+
+
+def _note(text, had_media=False):
+    first = next((ln.strip() for ln in text.splitlines() if ln.strip()), "")[:100]
+    what = "picture/document and " if had_media else ""
+    return (f"[old {what}output removed to save tokens ({len(text):,} characters). It began: {first!r}. "
+            f"Run the command or read the file again if you need it.]")
 
 
 def _trim_history(messages):
-    if not isinstance(messages, list) or len(messages) <= KEEP_RECENT:
+    if not isinstance(messages, list):
         return
-    for m in messages[:-KEEP_RECENT]:
-        if isinstance(m, dict) and isinstance(m.get("content"), list):
-            m["content"] = [_trim_block(b) for b in m["content"]]
-        elif isinstance(m, dict) and m.get("role") != "user" and isinstance(m.get("content"), str):
-            m["content"] = _shorten(m["content"])
+    results = [(mi, bi) for mi, m in enumerate(messages) if isinstance(m, dict) and isinstance(m.get("content"), list)
+               for bi, b in enumerate(m["content"]) if isinstance(b, dict) and b.get("type") == "tool_result"]
+    n_trim = max(0, (len(results) - KEEP_RESULTS) // TRIM_CHUNK * TRIM_CHUNK)
+    trimmed_ids = set()
+    for mi, bi in results[:n_trim]:
+        block = messages[mi]["content"][bi]
+        c = block.get("content")
+        had_media = isinstance(c, list) and any(isinstance(x, dict) and x.get("type") in ("image", "document") for x in c)
+        text = _result_text(c)
+        if len(text) >= SMALL_OUTPUT or had_media:
+            block["content"] = _note(text, had_media)
+        trimmed_ids.add(block.get("tool_use_id"))
+    if not trimmed_ids:
+        return
+    for m in messages:
+        if not (isinstance(m, dict) and m.get("role") == "assistant" and isinstance(m.get("content"), list)):
+            continue
+        for b in m["content"]:
+            if isinstance(b, dict) and b.get("type") == "tool_use" and b.get("id") in trimmed_ids:
+                inp = b.get("input")
+                if isinstance(inp, dict):
+                    for k in ("content", "new_string", "old_string"):
+                        v = inp.get(k)
+                        if isinstance(v, str) and len(v) > 600:
+                            inp[k] = v[:200] + f"\n[... {len(v) - 200:,} more characters, already applied to the file ...]"
 
 
 def _strip_cache_control(obj):

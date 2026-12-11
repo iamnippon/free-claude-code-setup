@@ -37,5 +37,11 @@
     "resets": "midnight UTC",
     "check_url": "https://dash.cloudflare.com -> AI -> Workers AI",
     "_note": "10,000 neurons/day for the whole account: roughly 20-25 full-size Claude Code requests on gpt-oss-120b."
+  },
+  "kilo": {
+    "hourly_requests": 200,
+    "resets": "rolling hour",
+    "check_url": "https://app.kilo.ai",
+    "_note": "Kilo Gateway ':free' models: 200 requests/hour per internet address (IP), with or without a key. No daily cap published. Free models may log prompts and use them for training."
   }
 }

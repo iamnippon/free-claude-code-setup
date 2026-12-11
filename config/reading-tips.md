@@ -1,12 +1,14 @@
 <!-- claude-free:reading-tips:start -->
 # Reading files cheaply (claude-free)
 - Before reading a document, spreadsheet, image or code file over ~300 lines, run `claude-peek <file>` (read-only, works for PDF, Word, Excel, PowerPoint, OpenDocument, HTML, CSV, EPUB, images and code).
-- Documents give their text, images give their text (OCR) and size, big code files give an outline with line numbers.
-- Use Read on a PDF or image only if claude-peek says there is no text, or you must see the layout or picture.
+- Documents give their text, scanned PDFs and images give their text by OCR, big code files give an outline with line numbers.
+- Long output comes in parts of ~12K characters; the last line says how to get the next part (`claude-peek --from N ...`).
+- Use Read on a PDF or image only if you must see the layout or picture. Never run pdftoppm/tesseract yourself: claude-peek already does OCR. To double-check one OCR'd number, Read only that page (`pages: "2"`).
 - For big code files, Read only the needed lines (offset/limit) from the outline. Always Read a file before editing it.
 
 # Commands (auto mode checks each unknown command, ~30K tokens)
 - To look around, use simple commands, alone or joined with `&&`, `;` or `|`: `ls`, `cat`, `grep`, `which` (not `command -v`), `fc-list`, `tool --version`. These run at once.
+- To look inside JSON use `jq` (runs at once), e.g. `jq '.home.tiles[] | .key' content/sections.json` or `jq 'keys' file.json`.
 - Avoid `for`/`while` loops and `python -c` just to inspect things: each one needs a slow safety check. Use one plain command with several arguments instead.
 - To find files use the Glob tool (e.g. `**/*.java`) and to search inside files use Grep: no command, no check.
 - Always put paths with spaces in quotes: `ls "My Docs"`. Unquoted, the path breaks and the command fails or needs a check.

@@ -61,6 +61,14 @@ model_list:
   - model_name: munito-qwen      # can read images; small per-minute limit
     litellm_params: {model: "hosted_vllm/qwen/qwen3.8-27b", api_base: "https://api.munito.ai/inference/v1", api_key: os.environ/MUNITO_API_KEY, timeout: 180}
 
+  # --- Kilo Gateway (free ":free" models; 200 requests/hour per internet address, key optional) ---
+  - model_name: kilo-nemotron   # same model as nemotron-ultra, but its own free limit
+    litellm_params: {model: "hosted_vllm/nvidia/nemotron-3-ultra-550b-a55b:free", api_base: "https://ai-gateway.kilo.ai/api/v1", api_key: os.environ/KILO_API_KEY, timeout: 180}
+  - model_name: kilo-muse       # Meta Muse Ember 1.1: fast, reads images, 1M context
+    litellm_params: {model: "hosted_vllm/meta/muse-ember-1.1:free", api_base: "https://ai-gateway.kilo.ai/api/v1", api_key: os.environ/KILO_API_KEY, timeout: 180}
+  - model_name: kilo-auto       # Kilo picks any free model
+    litellm_params: {model: "hosted_vllm/kilo-auto/free", api_base: "https://ai-gateway.kilo.ai/api/v1", api_key: os.environ/KILO_API_KEY, timeout: 180}
+
   # --- Offline (Ollama on this laptop). Thinking is switched off by usage_logger.py for speed ---
   - model_name: local-qwen
     litellm_params: {model: anthropic/qwen3.5:2b, api_base: "http://localhost:11434", api_key: ollama, timeout: 1800}
@@ -78,10 +86,10 @@ router_settings:
   allowed_fails: 1
   cooldown_time: 60          # skip a provider for 60s after it fails/overloads
   fallbacks:   # only models that handle full-size Claude Code requests
-    - {auto: [munito-deepseek, glm-flash, munito-glm, nemotron-ultra, cf-oss-120b]}
-    - {vision-gemini: [munito-qwen, gemma, openrouter-free]}
+    - {auto: [munito-deepseek, glm-flash, munito-glm, nemotron-ultra, kilo-nemotron, cf-oss-120b]}
+    - {vision-gemini: [munito-qwen, kilo-muse, gemma, openrouter-free]}
     - {auto-fast: [glm-flash-quick, gemini-lite, nemotron-fast]}
-    - {auto-agent: [munito-glm, glm-flash, nemotron-ultra, cf-oss-120b]}
+    - {auto-agent: [munito-glm, glm-flash, nemotron-ultra, kilo-muse, cf-oss-120b]}
     # --- individual models ---
     - {munito-deepseek: [munito-glm, gemini-lite, glm-flash, cf-oss-120b]}
     - {munito-glm: [munito-deepseek, gemini-lite, glm-flash, cf-oss-120b]}
@@ -93,10 +101,13 @@ router_settings:
     - {glm-flash-quick: [groq-oss-20b, gemini-lite, nemotron-fast]}
     - {glm-flash-old: [glm-flash, gemini-lite, openrouter-free]}
     - {gemini-lite: [munito-deepseek, glm-flash, nemotron-ultra, cf-oss-120b, openrouter-free]}
-    - {nemotron-ultra: [glm-flash, gemini-lite, openrouter-free, nemotron-fast]}
+    - {nemotron-ultra: [kilo-nemotron, glm-flash, gemini-lite, openrouter-free, nemotron-fast]}
     - {openrouter-free: [gemini-lite, nemotron-fast]}
     - {nemotron-fast: [gemini-lite, openrouter-free]}
     - {gemini-flash: [gemini-lite, nemotron-ultra, openrouter-free]}
     - {gemma: [munito-qwen, vision-gemini, openrouter-free]}
     - {groq-oss-120b: [gemini-lite, nemotron-ultra, openrouter-free]}
     - {groq-oss-20b: [glm-flash-quick, gemini-lite, nemotron-fast]}
+    - {kilo-nemotron: [nemotron-ultra, gemini-lite, kilo-auto]}
+    - {kilo-muse: [gemini-lite, kilo-nemotron, kilo-auto]}
+    - {kilo-auto: [gemini-lite, openrouter-free]}

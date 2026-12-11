@@ -2,6 +2,12 @@
 """Write a compact map of the current project to .claude/PROJECT_MAP.md (no AI, nothing sent anywhere).
 
     claude-free-map            # in your project folder
+    claude-free-map --session  # (used by Claude Free at session start, see below)
+
+At the start of every Claude Free session in a project, `--session` makes a map automatically, kept
+OUTSIDE the project in ~/.claude-free/maps/ (nothing in your project changes), and gives the AI a
+one-line note where it is. It is refreshed when older than a day. Folders that are not projects
+(no .git and fewer than 3 code files) and your home folder are skipped.
 
 Any Claude (Pro, Free or Offline) can read the map instead of exploring the project file by
 file, which saves many steps at the start of a session. A two-line pointer is added to the
@@ -124,13 +130,71 @@ def stack(root):
     return info or ["- (no package file found)"]
 
 
+MAPS_DIR = os.path.expanduser("~/.claude-free/maps")
+
+
+def build(root):
+    return ["# Project map", f"Made by `claude-free-map` (no AI). Folder: `{os.path.basename(root)}`", "",
+            "## Stack", *stack(root), "", "## Files (lines, and the first comment of each code file)", "```", *tree(root), "```", ""]
+
+
+def looks_like_project(root):
+    if root in ("/", os.path.expanduser("~")) or not os.path.isdir(root):
+        return False
+    if os.path.isdir(os.path.join(root, ".git")):
+        return True
+    found = 0
+    for d, dirs, files in os.walk(root):
+        dirs[:] = [x for x in dirs if x not in SKIP_DIRS and not x.startswith(".")]
+        if os.path.relpath(d, root).count(os.sep) >= 2:
+            dirs[:] = []
+        found += sum(1 for fn in files if os.path.splitext(fn)[1].lower() in CODE_EXT - {".md", ".json"})
+        if found >= 3:
+            return True
+    return False
+
+
+def session_hook():
+    """SessionStart hook: make/refresh the map outside the project and point the AI to it."""
+    import hashlib
+    import time
+    try:
+        info = json.load(sys.stdin)
+    except Exception:
+        info = {}
+    root = os.path.realpath(info.get("cwd") or os.getcwd())
+    if not looks_like_project(root):
+        return
+    own = os.path.join(root, ".claude", "PROJECT_MAP.md")
+    if os.path.exists(own):
+        path = own     # the user made one with claude-free-map: CLAUDE.md already points to it
+        note = None
+    else:
+        name = os.path.basename(root) or "project"
+        path = os.path.join(MAPS_DIR, f"{name}-{hashlib.sha1(root.encode()).hexdigest()[:8]}.md")
+        if not os.path.exists(path) or time.time() - os.path.getmtime(path) > 86400:
+            os.makedirs(MAPS_DIR, exist_ok=True)
+            with open(path, "w") as f:
+                f.write("\n".join(build(root)))
+        n = sum(1 for l in open(path) if "lines)" in l)
+        note = (f"A map of this project (stack, folders, {n} key files with sizes) is in {path}. "
+                f"Read it before exploring files one by one.")
+    if note:
+        print(json.dumps({"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": note}}))
+
+
 def main():
+    if "--session" in sys.argv[1:]:
+        try:
+            session_hook()
+        except Exception:
+            pass   # never get in the way of starting Claude
+        return
     root = os.getcwd()
     if root == os.path.expanduser("~"):
         sys.exit("Run this inside a project folder, not your home folder.")
     os.makedirs(os.path.join(root, ".claude"), exist_ok=True)
-    body = ["# Project map", f"Made by `claude-free-map` (no AI). Folder: `{os.path.basename(root)}`", "",
-            "## Stack", *stack(root), "", "## Files (lines, and the first comment of each code file)", "```", *tree(root), "```", ""]
+    body = build(root)
     with open(os.path.join(root, ".claude", "PROJECT_MAP.md"), "w") as f:
         f.write("\n".join(body))
     md = os.path.join(root, "CLAUDE.md")

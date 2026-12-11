@@ -14,7 +14,7 @@ else
   rm -f ~/.config/systemd/user/claude-free-proxy.service
   systemctl --user daemon-reload
 fi
-rm -rf ~/.local/share/claude-free-proxy ~/.local/share/claude-free-tools ~/.config/claude-free
+rm -rf ~/.local/share/claude-free-proxy ~/.local/share/claude-free-tools ~/.config/claude-free ~/.claude-free/maps
 rm -f ~/.local/bin/claude-launcher ~/.local/bin/claude-launcher-game ~/.local/bin/claude-launcher-classic \
       ~/.local/bin/claude-free-usage ~/.local/bin/claude-free-statusline ~/.local/bin/claude-free-keys \
       ~/.local/bin/claude-free-service ~/.local/bin/claude-free-splash \

@@ -96,6 +96,7 @@ You need **at least one**. Every extra key adds more free AI per day. None need 
 | 🐉 | **OpenRouter** (NVIDIA) | https://openrouter.ai/settings/keys | ~50 requests | Big-model backup. Set the key's **credit limit to 0** |
 | ☁ | **Cloudflare Workers AI** | https://dash.cloudflare.com/profile/api-tokens | ~20–25 big requests | Emergency backup. Needs a token *and* your account ID |
 | 🏃 | **Groq** | https://console.groq.com/keys | 1,000 small requests | Small background jobs |
+| 🪁 | **Kilo Gateway** *(optional)* | https://app.kilo.ai → Your Profile → API key | 200 requests **per hour** | Backup: NVIDIA Nemotron 550B and Meta Muse Ember (reads images). Works even without a key. Don't add credit |
 
 Keep your keys private and never post them online.
 
@@ -229,7 +230,7 @@ With **all six keys**, roughly:
 
 About 7M a day is published by the providers; the rest depends on Gemini and Z.ai, which don't publish exact limits. One normal coding task uses about 100K–500K tokens, so that's roughly **20–100 tasks a day**. Providers change their free limits often.
 
-**Refill times:** Munito, OpenRouter and Cloudflare at midnight UTC · Gemini at midnight US Pacific · Groq every 24 hours.
+**Refill times:** Munito, OpenRouter and Cloudflare at midnight UTC · Gemini at midnight US Pacific · Groq every 24 hours · Kilo Gateway every hour (up to 200 extra requests an hour, not counted in the table).
 
 ### How it saves tokens
 
@@ -253,11 +254,17 @@ Every step Claude takes re-sends its instructions and tool list before your actu
 - **Documents with one request: `claude-write`.** `claude-write "3-page essay on AI's contribution to humanity" essay.pdf` sends one short request (no agent loop, no tool list, hidden "thinking" switched off), then builds the file. Measured: **a 3-page essay in ~1,500 tokens and 14 s**, versus ~42,000 through Claude Free. Page counts are fitted exactly by adjusting the text size slightly (`claude-make --pages 3`), at no token cost. Claude Free uses it by itself for standalone documents (~15,000 tokens).
 - **Documents in a few steps.** Asked for a PDF, Word file, slides or a spreadsheet, the free AI writes the content once as simple Markdown and runs `claude-make`, which builds the finished file (clean styling, page or slide count reported). No checking fonts or installed tools first, no safety checks. Measured (Claude Free, auto mode): a **3-page PDF** in 6 steps, 28 s, ~48K tokens sent (81% cached), 0 safety checks; a **6-slide PowerPoint** with speaker notes in 4 steps, 14 s. Before, a similar PDF request used ~242K tokens and never produced the file.
 - **Code without waste.** The free AI is told to change files with Edit instead of rewriting them, and to write big files in parts, so a failed reply loses little. Measured: a tested Python to-do app in 4 steps, 30 s (only running the code is safety-checked).
-- **Project map:** `claude-free-map` writes a compact map of your project. Claude reads it only when needed, instead of opening files one by one.
+- **Project map, automatically.** When Claude Free starts in a project (a git folder or one with code files), it makes a compact map (stack, folders, files with sizes) in `~/.claude-free/maps/`, outside your project, and tells the AI where it is: one short note instead of many exploring steps. It refreshes once a day. `claude-free-map` still writes a map into the project itself if you want one for Pro and Offline too.
+- **Scanned PDFs are read by OCR inside `claude-peek`** (first 10 pages), so the AI no longer opens 5–7 MB page pictures or runs OCR tools itself (that caused failed requests and safety checks).
+- **`claude-peek` output comes in parts of ~12K characters** (under Claude Free's 15K command-output limit), so nothing is cut off, saved to a file and read twice. The last line says how to get the next part.
+- **JSON is read with `jq`** (pre-allowed) instead of `python3 -c`, which needed a ~35K-token safety check each time.
+- **PDF pictures go straight to a model that can see them.** A PDF opened as pictures used to go to a text-only model first, fail and fall back.
+- **Measured after these changes** (same questions as a real session, on a copy of the project): "check this project" **111,946 → 29,645** tokens sent (8 → 3 steps); "do you understand its home page?" **313,207 → 64,129** (7 → 4 steps, 4 → 0 safety checks). Made-up scanned PDFs with a planted mismatch: found in 11 s, 4 steps, 34K tokens, 0 checks, 0 failed requests.
+- **After a big task the 🧾 line suggests /clear** when the conversation passes ~40K tokens per step, so a new, unrelated question doesn't drag the whole old conversation along.
 - **Privacy:** your account e-mail, which Claude Code adds to its background context, is removed before any request leaves your computer.
 - Claude keeps up to **120K tokens** of conversation, then summarises the oldest part.
 - File reads are capped at **12K tokens** and command output at **15K characters**.
-- Old tool outputs are shortened and old images replaced by a short note before they are sent again.
+- **Old command output is replaced by a one-line note.** The last 6 outputs stay whole; older ones become "[old output removed … it began: …]" (the AI runs or reads it again if it still needs it), and so do big old file writes. The cut point moves only every 8 outputs, so the provider's cache keeps working. Replayed on a real 79-step website task: **−35%** tokens sent; on the 27-PDF task **−60%**. This matters because free providers count every token sent, also cached ones, against the daily limit.
 - Images go only to models that can see them, so a text-only model is never sent an image.
 
 ---
@@ -311,9 +318,9 @@ Claude Code can talk to any Anthropic-compatible server. `claude-free` points it
 
 | Job | Order |
 |---|---|
-| Main | Munito DeepSeek → Munito GLM → Gemini Flash-Lite → Z.ai GLM → Munito DeepSeek-V4 → NVIDIA Nemotron → Cloudflare gpt-oss → OpenRouter |
-| Images | Gemini → Munito Qwen → Gemma → OpenRouter |
-| Long | Gemini Flash-Lite → Munito DeepSeek → Munito GLM → Z.ai GLM |
+| Main | Munito DeepSeek → Munito GLM → Gemini Flash-Lite → Z.ai GLM → Munito DeepSeek-V4 → NVIDIA Nemotron → Kilo Nemotron → Cloudflare gpt-oss → Kilo Muse → OpenRouter → Kilo free mix |
+| Images | Gemini → Munito Qwen → Kilo Muse → Gemma → OpenRouter |
+| Long | Gemini Flash-Lite → Munito DeepSeek → Munito GLM → Z.ai GLM → Kilo Muse (1M context) |
 | Fast | Groq gpt-oss-20b → Munito GLM → Z.ai GLM → Gemini Flash-Lite |
 
 3. If a model is busy or hits its limit, switches to the next one and remembers it until the provider's refill time.
@@ -322,14 +329,15 @@ To force one model: `CLAUDE_FREE_MODEL=<name> claude-free`; list them with `clau
 
 Each command uses its own settings folder (`~/.claude-free`, `~/.claude-local`), so your Pro login in `~/.claude` is never touched. Keys are stored only in `~/.claude-free/<provider>-key` (readable by you only).
 
-**Providers not used:** Mistral (its free plan no longer includes the API), Cerebras (needs a card), NVIDIA direct (not available in every country; NVIDIA models come through OpenRouter instead).
+**Providers not used:** Mistral (its free plan no longer includes the API), Cerebras (needs a card), NVIDIA direct (not available in every country; NVIDIA models come through OpenRouter and Kilo instead). Checked in December 2026 and also left out: Ollama Cloud and LongCat (now paid per token), Hugging Face and SiliconFlow (no free credit, or only a one-time one), OpenCode Zen (its free models work only inside the OpenCode app), Cohere (1,000 calls a month, about 25 tasks), ModelScope (needs a verified Alibaba Cloud account), OVHcloud (a key needs a payment method), GitHub Models (reported retired).
 </details>
 
 ---
 
 ## Version history
 
-### Unreleased: permission modes for Free and Offline
+### Unreleased: permission modes for Free and Offline, and a token diet
+- **New free provider: Kilo Gateway.** 200 free requests an hour, no card, and it works even without a key (`claude-free-keys` asks for an optional one). It adds a second NVIDIA Nemotron 550B with its own limit, and Meta Muse Ember 1.1 (reads images, 1M-token context). Both come after the existing backups in `auto`, so your other models are used first. Tested through the translator: a tool call on each model, a red test picture named correctly by Muse, and `claude-free -p "Reply with exactly: ok"` answered `ok` in 4 s on Nemotron (5,636 tokens) and 45 s on Muse (5,278 tokens). Like most free providers here, Kilo's free models may keep prompts to improve their models.
 - **Offline starts in "ask me" mode.** Auto mode's safety check sends ~30,000 tokens to the AI before a command runs; a small model on the CPU can't read that in time, so commands failed with "local-qwen is temporarily unavailable (timed out)". Now Offline asks you instead, with 0 checks. Pre-allowed commands still run at once. The mode is given on the command line, so it stays even if Claude Code offers to make auto mode the default (`CLAUDE_LOCAL_PERMISSION_MODE=<mode>` changes it).
 - **Claude Free is ready for 15 January 2027.** From then on Claude Code checks auto mode actions only on Anthropic's servers, which free models can't use. From that date Claude Free starts in "ask me" mode by itself; allowed commands, reading and searching still run without asking. `CLAUDE_FREE_PERMISSION_MODE=auto claude-free` keeps auto mode while Claude Code allows it.
 - **More commands run without a check:** version checks for Java, Maven, Gradle, C/C++, Docker, Rust, .NET, PHP, Ruby, Kotlin, Flutter, Deno, Bun, Yarn and pnpm, plus `pip show`, `npm view`, `git remote -v` (72 in total).

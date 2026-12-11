@@ -1,8 +1,8 @@
 # Setup guide for AI assistants
 
 You are helping someone install **free-claude-code-setup**: Claude Code connected to free AI
-models (Munito, Google Gemini, Z.ai, NVIDIA Nemotron via OpenRouter, Cloudflare Workers AI, Groq)
-through a local LiteLLM translator that picks the model for each request (version 2), plus
+models (Munito, Google Gemini, Z.ai, NVIDIA Nemotron via OpenRouter, Cloudflare Workers AI, Groq,
+Kilo Gateway) through a local LiteLLM translator that picks the model for each request (version 2), plus
 optional offline models (Ollama), while keeping their Claude Pro login separate. Follow this guide
 step by step. Run the checks, read the output, and fix problems with the troubleshooting table.
 Explain things simply: the user may not be technical.
@@ -65,6 +65,14 @@ Explain things simply: the user may not be technical.
   checks in every mode, so keep read-only commands in `permissions.allow`.
 - `claude-free-fixpath` is a PreToolUse hook (matcher Bash) in Claude Free settings: it replaces the unquoted project
   path (only when it contains a space) with `.` via `updatedInput`. It sets no permission decision.
+- Trimming (`_trim_history` in `usage_logger.py`, auto models only): tool results beyond the last KEEP_RESULTS=6 become a
+  one-line note (results under 400 chars stay), plus big Write/Edit inputs of those steps; the cut moves every
+  TRIM_CHUNK=8 results so the prefix stays cache-stable. Munito counts cached tokens toward its daily limit.
+- `claude-free-map --session` is a SessionStart hook (Claude Free): in a git folder or one with >=3 code files it writes
+  `~/.claude-free/maps/<name>-<hash>.md` (refreshed after a day) and adds a one-line note via additionalContext.
+  `~/.claude-free/maps` is in `additionalDirectories`, so reading it needs no safety check.
+- `claude-peek`: scanned PDFs are OCR'd (pdftoppm 200 dpi + tesseract, first 10 pages, temp dir); output is cut into
+  12K-character parts (`--from N`); `--full` prints everything.
 - `claude-free-taskcost` is a Stop hook in Claude Free settings: it sums `usage.log` lines between the user's last
   message and the end of the task and shows "🧾 Task: … tokens sent …" (two sessions at the same time mix their totals).
 - `claude-free-map` writes `.claude/PROJECT_MAP.md` and a short pointer block in the project's `CLAUDE.md`.
@@ -135,6 +143,8 @@ Where to get the free keys:
 - Cloudflare Workers AI: https://dash.cloudflare.com/profile/api-tokens (token with Workers AI
   permission, plus the 32-character account ID; `claude-free-keys` asks for both)
 - Groq: https://console.groq.com/keys
+- Kilo Gateway (optional; its `:free` models also work with no key, 200 requests/hour per internet
+  address): https://app.kilo.ai → Your Profile → API key at the bottom. Never add credit
 
 ## 3. Verify
 
@@ -165,7 +175,7 @@ seconds. Or open **Claude Launcher → Scan Models** (key 7): green lamps are on
 | What | Where |
 |---|---|
 | Commands | `~/.config/claude-free/claude-free.sh` (loaded from `~/.bashrc`) |
-| Keys (private) | `~/.claude-free/{munito,gemini,zai,openrouter,cloudflare,groq,proxy}-key`, `cloudflare-account` |
+| Keys (private) | `~/.claude-free/{munito,gemini,zai,openrouter,cloudflare,groq,kilo,proxy}-key`, `cloudflare-account` |
 | Free / offline Claude Code settings and history | `~/.claude-free/`, `~/.claude-local/` |
 | Translator | `~/.local/share/claude-free-proxy/` (`config.yaml`, `run.sh`, `usage_logger.py`, `venv/`) |
 | Translator service | `~/.config/systemd/user/claude-free-proxy.service` |

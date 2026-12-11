@@ -2,12 +2,14 @@
 """Print any file in its cheapest readable form, for AI models (read-only: it never writes anything).
 
     claude-peek FILE [FILE ...]
-    claude-peek --full FILE        # do not shorten long output
+    claude-peek --from 12000 FILE  # the next part of a long output (the end of each part says where)
+    claude-peek --full FILE        # everything at once (long output may be cut by the AI tool)
 
 - Documents: PDF, Word (.docx/.doc), PowerPoint (.pptx), Excel (.xlsx), OpenDocument (.odt/.ods/.odp),
   RTF, HTML, EPUB -> plain text.          A 3-page PDF: ~2,000 tokens as text vs ~3,000+ as page images.
 - Tables: CSV/TSV/XLSX/ODS -> header, row count and the first rows.
 - Images: size, and the text in it (OCR, if `tesseract` is installed). Look at the picture only if needed.
+- Scanned PDFs (no text layer): the pages are read with OCR (first 10 pages), so no page pictures are needed.
 - Code and text files: small ones are printed with line numbers; big ones get an OUTLINE
   (functions/classes with line numbers) so only the needed lines are read afterwards.
 
@@ -24,7 +26,8 @@ import subprocess
 import sys
 import zipfile
 
-MAX_CHARS = 40_000          # about 10K tokens printed per file unless --full
+PART_CHARS = 12_000         # printed per call: stays under Claude Free's 15K command-output limit
+OCR_PAGES = 10
 SMALL_CODE_LINES = 300      # bigger code files get an outline instead of the full text
 TABLE_ROWS = 40
 
@@ -130,6 +133,22 @@ def html_text(s):
     return re.sub(r"\n\s*\n\s*\n+", "\n\n", re.sub(r"[ \t]+\n", "\n", s)).strip()
 
 
+def ocr_pdf(path, n_pages):
+    """Scanned PDF: render the first pages and read them with tesseract (a temporary folder, removed after)."""
+    if not (shutil.which("pdftoppm") and shutil.which("tesseract")):
+        return ""
+    import tempfile
+    last = min(n_pages, OCR_PAGES)
+    out = []
+    with tempfile.TemporaryDirectory(prefix="claude-peek-") as tmp:
+        run(["pdftoppm", "-r", "200", "-gray", "-png", "-f", "1", "-l", str(last), path, os.path.join(tmp, "p")])
+        for i, img in enumerate(sorted(os.listdir(tmp), key=natural), 1):
+            text = run(["tesseract", os.path.join(tmp, img), "-", "--psm", "3"]).strip()
+            out.append(f"--- page {i} ---\n{re.sub(chr(10) + '{3,}', chr(10) * 2, text) or '(no text found on this page)'}")
+    more = f" (first {last} of {n_pages} pages)" if n_pages > last else ""
+    return f"Scanned (no text layer): text read with OCR{more}. OCR can misread a character: if one number decides your answer, look only at that page (Read with pages: "N"), not the whole document.\n" + "\n".join(out)
+
+
 def table_text(rows, title):
     rows = [r for r in rows if any(str(c).strip() for c in r)]
     if not rows:
@@ -149,6 +168,9 @@ def read_doc(path, ext):
             return "(pdftotext is not installed: install poppler-utils, or Read the PDF as images)"
         head = f"PDF, {pages.group(1) if pages else '?'} pages."
         if len(text.strip()) < 40 * max(1, int(pages.group(1)) if pages else 1):
+            ocr = ocr_pdf(path, int(pages.group(1)) if pages else 1)
+            if ocr:
+                return head + " " + ocr
             return head + " Almost no text inside: it is probably scanned. Read it as images (Read tool) if you need it."
         return head + " Text:\n" + re.sub(r"\n{3,}", "\n\n", text).strip()
     if ext in (".csv", ".tsv"):
@@ -240,22 +262,41 @@ def peek(path, full):
         text = f"(could not read it: {type(e).__name__}: {e})"
     if not text.strip():
         text = "(no text found)"
-    if not full and len(text) > MAX_CHARS:
-        text = text[:MAX_CHARS] + f"\n[... {len(text) - MAX_CHARS:,} more characters. Run `claude-peek --full` for all, or search with grep.]"
     return text
 
 
 def main():
     args = sys.argv[1:]
     full = "--full" in args
+    start = 0
+    if "--from" in args:
+        i = args.index("--from")
+        try:
+            start = int(args[i + 1])
+        except (IndexError, ValueError):
+            sys.exit("--from needs a number, e.g. --from 12000")
+        del args[i:i + 2]
     files = [a for a in args if a != "--full"]
     if not files or {"-h", "--help"} & set(files):
         print(__doc__)
         return
+    parts = []
     for p in files:
-        if len(files) > 1:
-            print(f"===== {p} =====")
-        print(peek(p, full))
+        parts.append((f"===== {p} =====\n" if len(files) > 1 else "") + peek(p, full))
+    text = "\n".join(parts)
+    if full or (start == 0 and len(text) <= PART_CHARS):
+        print(text)
+        return
+    end = min(len(text), start + PART_CHARS)
+    if end < len(text):   # end the part at a line break
+        nl = text.rfind("\n", start + PART_CHARS // 2, end)
+        end = nl + 1 if nl > 0 else end
+    print(text[start:end].rstrip("\n"))
+    quoted = " ".join("'" + f.replace("'", "'\\''") + "'" if re.search(r"[^\w./-]", f) else f for f in files)
+    if end < len(text):
+        print(f"\n[Characters {start:,}-{end:,} of {len(text):,}. Next part: claude-peek --from {end} {quoted}]")
+    else:
+        print(f"\n[Characters {start:,}-{end:,} of {len(text):,}: this is the last part.]")
 
 
 if __name__ == "__main__":

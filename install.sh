@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # One-command setup (version 2): Claude Code with FREE models (Munito, Google Gemini, Z.ai,
-# NVIDIA Nemotron via OpenRouter, Cloudflare, Groq) picked automatically, optional OFFLINE
+# NVIDIA Nemotron via OpenRouter, Cloudflare, Groq, Kilo) picked automatically, optional OFFLINE
 # models (Ollama), a game-style launcher, and your Claude Pro login kept separate and untouched.
 #
 #   ./install.sh            # safe to run again (updates files, keeps your keys)
@@ -188,6 +188,15 @@ for src, dst, hud in (("claude-free-settings.json", free_dir, True), ("claude-lo
     pre = cur["hooks"].setdefault("PreToolUse", []) if hud else []
     if not any("claude-free-fixpath" in h.get("command", "") for e in pre for h in e.get("hooks", [])):
         pre.append({"matcher": "Bash", "hooks": [{"type": "command", "command": os.path.join(bin_dir, "claude-free-fixpath"), "timeout": 5}]})
+    # project map at session start, kept outside the project (Claude Free only)
+    start = cur["hooks"].setdefault("SessionStart", []) if hud else []
+    if not any("claude-free-map" in h.get("command", "") for e in start for h in e.get("hooks", [])):
+        start.append({"hooks": [{"type": "command", "command": os.path.join(bin_dir, "claude-free-map") + " --session", "timeout": 10}]})
+    if hud:
+        maps = os.path.join(free_dir, "maps")
+        os.makedirs(maps, exist_ok=True)
+        if maps not in extra:
+            extra.append(maps)   # the AI may read its maps without a safety check
     if hud and "statusLine" not in cur:
         cur["statusLine"] = {"type": "command", "command": os.path.join(bin_dir, "claude-free-statusline"), "padding": 0}
     json.dump(cur, open(path, "w"), indent=2)

@@ -27,6 +27,7 @@ NAMES = {
     "nemotron-ultra": "NVIDIA 550B", "nemotron-fast": "NVIDIA fast", "openrouter-free": "OpenRouter",
     "cf-oss-120b": "Cloudflare gpt-oss", "cf-glm-flash": "Cloudflare GLM",
     "groq-oss-20b": "Groq", "groq-oss-120b": "Groq 120b",
+    "kilo-nemotron": "Kilo NVIDIA 550B", "kilo-muse": "Kilo Muse", "kilo-auto": "Kilo free mix",
 }
 BACKGROUND = {"groq-oss-20b", "glm-flash-quick"}   # small background jobs; not "the" answer
 
@@ -101,6 +102,7 @@ PARTY = [   # (icon, short name, groups that belong to it)
     ("⚡", "Z.ai", ("glm-flash", "glm-flash-quick", "glm-flash-old")),
     ("🐉", "NVIDIA", ("nemotron-ultra", "nemotron-fast", "openrouter-free")),
     ("🌩", "Cloud", ("cf-oss-120b", "cf-glm-flash")),
+    ("🪁", "Kilo", ("kilo-nemotron", "kilo-muse", "kilo-auto")),
 ]
 
 
@@ -145,6 +147,7 @@ def party_line(rows, active):
         "Z.ai": 0.0 if "glm-flash" in used else 1.0,
         "NVIDIA": 0.0 if "openrouter" in used else 1 - count(PARTY[3][2], utc_day) / 50,
         "Cloud": 0.0 if "cloudflare" in used else 1 - count(PARTY[4][2], utc_day) / 25,
+        "Kilo": 0.0 if "kilo" in used else 1 - count(PARTY[5][2], now - dt.timedelta(hours=1)) / 200,   # 200/hour
     }
     out = []
     for icon, name, groups in PARTY:

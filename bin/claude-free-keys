@@ -34,6 +34,7 @@ if [ -s "$K/cloudflare-key" ]; then
   askid cloudflare-account "Cloudflare account ID (32 letters/numbers, on the Workers AI page)" "Account ID, or Enter to keep/skip"
 fi
 ask groq       "Groq (very fast, small background jobs)" "https://console.groq.com/keys"
+ask kilo       "Kilo Gateway (free NVIDIA Nemotron + Meta Muse; optional, works without a key)" "https://app.kilo.ai  (sign in -> Your Profile -> API key at the bottom)"
 if "$HOME/.local/bin/claude-free-service" enabled; then
   "$HOME/.local/bin/claude-free-service" restart && echo && echo "Translator restarted with the new keys."
 fi

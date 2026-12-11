@@ -226,6 +226,16 @@ def simple_view():
         w(f"  Cloudflare           YES   Backup only  ({len(c_ok)} requests used today, roughly 20-25 big ones a day)")
         usable.append("Cloudflare")
 
+    # --- Kilo Gateway (free models: 200 requests per hour per internet address) ---
+    k_rows = [r for r in rows if r.get("provider") == "kilo" and r["_t"] >= now - dt.timedelta(hours=1)]
+    k_ok = [r["_t"] for r in k_rows if r["ok"]]
+    k_quota = [r["_t"] for r in k_rows if not r["ok"] and "hourly-limit" in (r.get("err") or "")]
+    if k_quota and (not k_ok or max(k_quota) > max(k_ok)):
+        w(f"  Kilo Gateway         NO    Used up for this hour.  Back within an hour")
+    else:
+        w(f"  Kilo Gateway         YES   Backup  (about {max(200 - len(k_ok), 0)} of 200 requests left this hour)")
+        usable.append("Kilo")
+
     # --- Groq (small jobs only) ---
     g = live_groq("openai/gpt-oss-20b") if LIVE else None
     left = f"{g[1]} of {g[0]} left" if g else "limit unknown"
@@ -261,7 +271,7 @@ if first:
     p(f"Counting since {first.strftime('%d %b %H:%M')} (when usage tracking was added).")
 p("")
 
-for prov, title in (("gemini", "GOOGLE GEMINI"), ("openrouter", "OPENROUTER (incl. NVIDIA Nemotron)"), ("groq", "GROQ"), ("zai", "Z.AI (GLM)"), ("munito", "MUNITO (DeepSeek / GLM-5.3, 2M tokens/day per model)"), ("cloudflare", "CLOUDFLARE WORKERS AI (10,000 neurons/day)")):
+for prov, title in (("gemini", "GOOGLE GEMINI"), ("openrouter", "OPENROUTER (incl. NVIDIA Nemotron)"), ("groq", "GROQ"), ("zai", "Z.AI (GLM)"), ("munito", "MUNITO (DeepSeek / GLM-5.3, 2M tokens/day per model)"), ("cloudflare", "CLOUDFLARE WORKERS AI (10,000 neurons/day)"), ("kilo", "KILO GATEWAY (free models, 200 requests/hour)")):
     lim_cfg = limits.get(prov, {})
     start = window_start(prov)
     win = [r for r in rows if r.get("provider") == prov and r["_t"] >= start]

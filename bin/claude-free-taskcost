@@ -15,6 +15,7 @@ import sys
 import time
 
 LOG = os.path.expanduser("~/.claude-free/usage.log")
+CLEAR_HINT = 40_000     # tokens per step from which the /clear tip is shown
 
 
 def task_span(transcript):
@@ -103,7 +104,13 @@ def main():
     if checks:
         parts.append(f"{checks} safety check{'s' if checks != 1 else ''}")
     parts.append(took)
-    print(json.dumps({"systemMessage": " · ".join(parts)}))
+    line = " · ".join(parts)
+    # big conversation: every next step re-sends all of it (and free providers count it against the daily limit)
+    last = [r.get("in", 0) for r in rows if r.get("in", 0) >= 1000 and r.get("kind") != "check"]
+    if last and last[-1] >= CLEAR_HINT:
+        line += (f"\n💡 This conversation is now ~{last[-1] // 1000}K tokens and every step re-sends it. "
+                 f"Starting something new? Type /clear first (or /savepoint, then /clear, to keep notes).")
+    print(json.dumps({"systemMessage": line}))
 
 
 if __name__ == "__main__":
