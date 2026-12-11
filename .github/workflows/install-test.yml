@@ -73,7 +73,7 @@ jobs:
           python3 - <<'PY'
           import json, os, sys
           d = json.load(open(os.path.expanduser("~/.claude-free/settings.json")))["permissions"]
-          dirs = d.get("additionalDirectories", [])
+          dirs = [x for x in d.get("additionalDirectories", []) if not x.endswith("/.claude-free/maps")]  # our own maps folder is meant to be writable
           print("readable system folders:", dirs)
           assert "Bash(claude-make:*)" in d["allow"] and "Bash(claude-peek:*)" in d["allow"]
           s = json.load(open(os.path.expanduser("~/.claude-free/settings.json")))
