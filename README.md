@@ -9,7 +9,7 @@ Use **Claude Code** (the AI coding assistant) with **free AI models**, or comple
 <sub>▶ [Watch the full-quality video](docs/demo.mp4)</sub>
 
 **What's new in version 2**
-- 🧠 **One AI that picks the model for you.** Six free providers: Munito, Google Gemini, Z.ai, NVIDIA (via OpenRouter), Cloudflare and Groq. When one runs out, the next takes over by itself.
+- 🧠 **One AI that picks the model for you.** Seven free providers: Munito, Google Gemini, Z.ai, NVIDIA (via OpenRouter), Cloudflare, Groq and Kilo Gateway. When one runs out, the next takes over by itself.
 - ⚡ **Up to ~300 million free tokens a month** (about 10 million a day) when you add all the keys.
 - 💸 **Uses about half the tokens**: old outputs and images are shrunk before they are re-sent.
 - 🎮 **Game-style launcher and terminal**: see how much energy each AI has left, what it's used for and when it refills.
@@ -96,7 +96,7 @@ You need **at least one**. Every extra key adds more free AI per day. None need 
 | 🐉 | **OpenRouter** (NVIDIA) | https://openrouter.ai/settings/keys | ~50 requests | Big-model backup. Set the key's **credit limit to 0** |
 | ☁ | **Cloudflare Workers AI** | https://dash.cloudflare.com/profile/api-tokens | ~20–25 big requests | Emergency backup. Needs a token *and* your account ID |
 | 🏃 | **Groq** | https://console.groq.com/keys | 1,000 small requests | Small background jobs |
-| 🪁 | **Kilo Gateway** *(optional)* | https://app.kilo.ai → Your Profile → API key | 200 requests **per hour** | Backup: NVIDIA Nemotron 550B and Meta Muse Ember (reads images). Works even without a key. Don't add credit |
+| 🪁 | **Kilo Gateway** *(optional)* | https://app.kilo.ai → Your Profile → API key | 200 requests **per hour** (~4–5M tokens) | Backup: NVIDIA Nemotron 550B and Meta Muse Ember (reads images). Works even without a key. Don't add credit |
 
 Keep your keys private and never post them online.
 
@@ -220,17 +220,22 @@ Claude Pro has usage limits. When you hit one in the middle of a task, you don't
 
 ## 5. How much free AI do I get?
 
-With **all six keys**, roughly:
+With **all seven providers**, roughly:
 
 | | Per day | Per month |
 |---|---|---|
 | Munito (3 coding models × 2M) | ~6M tokens | ~180M |
 | Google Gemini, Z.ai, OpenRouter, Cloudflare, Groq together | ~4M tokens | ~120M |
-| **Total** | **~10M tokens** | **~300M tokens** |
+| Kilo Gateway (2 busy hours a day × ~4.5M) | ~9M tokens | ~270M |
+| **Total** | **~19M tokens** | **~570M tokens** |
 
-About 7M a day is published by the providers; the rest depends on Gemini and Z.ai, which don't publish exact limits. One normal coding task uses about 100K–500K tokens, so that's roughly **20–100 tasks a day**. Providers change their free limits often.
+**~570 million free tokens a month.** About 7M a day is published by the providers; the rest depends on Gemini and Z.ai, which don't publish exact limits, and on how much you use Kilo. One normal coding task uses about 100K–500K tokens, so that's roughly **40–190 tasks a day**. Providers change their free limits often.
 
-**Refill times:** Munito, OpenRouter and Cloudflare at midnight UTC · Gemini at midnight US Pacific · Groq every 24 hours · Kilo Gateway every hour (up to 200 extra requests an hour, not counted in the table).
+**Supply is only half of it.** Without a token manager, a coding agent burns through any amount: it re-sends its instructions, tool list and old file contents on every step. Claude Free's translator manages every request centrally (see *How it saves tokens* below): it trims what's re-sent, keeps conversations on one AI so its cache is re-used, sends text instead of pictures, and moves small jobs to cheaper models. Measured on the same real task, version 2.6 sent **42% fewer tokens than version 1** (1,861,777 → 1,086,376), so each of those 570M tokens goes about **1.7× further**.
+
+**Kilo in tokens:** Kilo counts requests (200 an hour), not tokens. In our usage log, one Claude Free step averaged **26,155 tokens**, or **18,801** when small background jobs are counted too (776 requests). So 200 requests ≈ **4–5M tokens an hour**. It's a backup, used only when the others are busy or used up, so most days it adds much less. The 200 are per internet address: everyone on your Wi-Fi shares them.
+
+**Refill times:** Munito, OpenRouter and Cloudflare at midnight UTC · Gemini at midnight US Pacific · Groq every 24 hours · Kilo Gateway every hour.
 
 ### How it saves tokens
 
@@ -337,7 +342,7 @@ Each command uses its own settings folder (`~/.claude-free`, `~/.claude-local`),
 ## Version history
 
 ### Version 2.6: a token diet, a new free provider, and safer Offline
-- **New free provider: Kilo Gateway.** 200 free requests an hour, no card, and it works even without a key (`claude-free-keys` asks for an optional one). It adds a second NVIDIA Nemotron 550B with its own limit, and Meta Muse Ember 1.1 (reads images, 1M-token context). Both come after the existing backups in `auto`, so your other models are used first. Tested: a tool call on each model, a red test picture named correctly by Muse, and a real Claude Free task (write and run a Python script) done correctly on each model alone: Nemotron 79 s, Muse 62 s. Like most free providers here, Kilo's free models may keep prompts to improve their models.
+- **New free provider: Kilo Gateway.** 200 free requests an hour, no card, and it works even without a key (`claude-free-keys` asks for an optional one). It adds a second NVIDIA Nemotron 550B with its own limit, and Meta Muse Ember 1.1 (reads images, 1M-token context). Both come after the existing backups in `auto`, so your other models are used first. Free supply goes from ~300M to **~570M tokens a month** (counting 2 busy Kilo hours a day). Tested: a tool call on each model, a red test picture named correctly by Muse, and a real Claude Free task (write and run a Python script) done correctly on each model alone: Nemotron 79 s, Muse 62 s. Like most free providers here, Kilo's free models may keep prompts to improve their models.
 - **Offline starts in "ask me" mode.** Auto mode's safety check sends ~30,000 tokens to the AI before a command runs; a small model on the CPU can't read that in time, so commands failed with "local-qwen is temporarily unavailable (timed out)". Now Offline asks you instead, with 0 checks. Pre-allowed commands still run at once. The mode is given on the command line, so it stays even if Claude Code offers to make auto mode the default (`CLAUDE_LOCAL_PERMISSION_MODE=<mode>` changes it).
 - **Claude Free is ready for 15 January 2027.** From then on Claude Code checks auto mode actions only on Anthropic's servers, which free models can't use. From that date Claude Free starts in "ask me" mode by itself; allowed commands, reading and searching still run without asking. `CLAUDE_FREE_PERMISSION_MODE=auto claude-free` keeps auto mode while Claude Code allows it.
 - **More commands run without a check:** version checks for Java, Maven, Gradle, C/C++, Docker, Rust, .NET, PHP, Ruby, Kotlin, Flutter, Deno, Bun, Yarn and pnpm, plus `pip show`, `npm view`, `git remote -v` (72 in total).

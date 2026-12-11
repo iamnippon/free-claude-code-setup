@@ -195,7 +195,7 @@ def main():
     start, newest = turn_start(info.get("transcript_path") or "")
     active = None
     if start is None:
-        quest = f"{B}{YEL}🎮 PRESS START{R0}  {DIM}·{R0}  type your first quest below  {DIM}· 6 free AIs standing by{R0}"
+        quest = f"{B}{YEL}🎮 PRESS START{R0}  {DIM}·{R0}  type your first quest below  {DIM}· 7 free AIs standing by{R0}"
     else:
         end = (newest or start) + dt.timedelta(seconds=5)
         recent = dt.datetime.now().astimezone() - end < dt.timedelta(seconds=30)   # reply still running
