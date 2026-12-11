@@ -146,7 +146,7 @@ def ocr_pdf(path, n_pages):
             text = run(["tesseract", os.path.join(tmp, img), "-", "--psm", "3"]).strip()
             out.append(f"--- page {i} ---\n{re.sub(chr(10) + '{3,}', chr(10) * 2, text) or '(no text found on this page)'}")
     more = f" (first {last} of {n_pages} pages)" if n_pages > last else ""
-    return f"Scanned (no text layer): text read with OCR{more}. OCR can misread a character: if one number decides your answer, look only at that page (Read with pages: "N"), not the whole document.\n" + "\n".join(out)
+    return f"Scanned (no text layer): text read with OCR{more}. OCR can misread a character: if one number decides your answer, look only at that page (Read with pages: N), not the whole document.\n" + "\n".join(out)
 
 
 def table_text(rows, title):
