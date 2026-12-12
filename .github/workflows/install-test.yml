@@ -59,7 +59,7 @@ jobs:
         run: |
           ~/.local/bin/claude-search --help | grep -q "claude-search --deep"
           ~/.local/bin/claude-search --links "Python programming language" | tee /dev/stderr | grep -q "wikipedia.org/wiki/Python"
-          ~/.local/bin/claude-search --check; test $? -eq 2
+          rc=0; ~/.local/bin/claude-search --check || rc=$?; test "$rc" -eq 2   # 2 = no key saved
           python3 -c "import json,os; d=json.load(open(os.path.expanduser('~/.claude-free/settings.json'))); assert 'Bash(claude-search:*)' in d['permissions']['allow']"
 
       - name: Usage meter and HUD run
