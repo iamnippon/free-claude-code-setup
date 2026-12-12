@@ -257,11 +257,26 @@ def parse_energy(text):
     return bars
 
 
+def window_size():
+    """How big Claude's terminal opens: "max" (default) or "standard" (140 x 42, resizable).
+    Change it with CLAUDE_LAUNCHER_WINDOW=standard, or the word standard in ~/.config/claude-launcher/window."""
+    v = os.environ.get("CLAUDE_LAUNCHER_WINDOW", "")
+    if not v:
+        try:
+            v = open(os.path.join(CONF_DIR, "window")).read()
+        except OSError:
+            v = ""
+    return "standard" if v.strip().lower().startswith("standard") else "max"
+
+
 def open_terminal(folder, title, cmd):
     # bash -i loads ~/.bashrc so claude-free / claude-local exist; window stays open afterwards.
     full = f"{cmd}; echo; echo '[{title} finished - you can type commands here or close this window]'; exec bash"
+    size = window_size()
     if sys.platform == "darwin":   # macOS: Terminal.app, dark neon colours on this window only
         script = f"cd {shlex.quote(folder)}; {full}"
+        size_osa = ("try\n        set zoomed of front window to true\n    end try" if size == "max" else
+                    "try\n        set number of columns of t to 140\n        set number of rows of t to 42\n    end try")
         esc = script.replace("\\", "\\\\").replace('"', '\\"')
         osa = f'''tell application "Terminal"
     activate
@@ -271,13 +286,14 @@ def open_terminal(folder, title, cmd):
     set normal text color of t to {{59624, 59110, 65535}}
     set bold text color of t to {{65535, 65535, 65535}}
     set cursor color of t to {{65535, 53713, 26214}}
+    {size_osa}
 end tell'''
         args = ["osascript", "-e", osa]
     elif shutil.which("gnome-terminal"):
         args = ["gnome-terminal", "--profile=Claude Game", f"--title=🎮 {title}", f"--working-directory={folder}",
-                "--", "bash", "-ic", full]
+                "--maximize" if size == "max" else "--geometry=140x42", "--", "bash", "-ic", full]
     elif shutil.which("wt.exe"):   # Windows (WSL) without gnome-terminal: use Windows Terminal
-        args = ["wt.exe", "--title", title, "wsl.exe", "-d", os.environ.get("WSL_DISTRO_NAME", "Ubuntu"),
+        args = ["wt.exe"] + (["--maximized"] if size == "max" else ["--size", "140,42"]) + ["--title", title, "wsl.exe", "-d", os.environ.get("WSL_DISTRO_NAME", "Ubuntu"),
                 "--cd", folder, "bash", "-ic", full]
     else:
         args = ["x-terminal-emulator", "-e", "bash", "-ic", f"cd {shlex.quote(folder)}; {full}"]
@@ -692,7 +708,7 @@ class Launcher(Gtk.ApplicationWindow):
             return self.confirm_offline(mode)
         if mode == "continue":
             return self.confirm_continue()
-        if mode == "free" and self.parts and not any(has_key(p["id"]) for p in load_providers()):
+        if mode == "free" and self.parts and not any(has_key(p["id"]) for p in load_providers() if p.get("kind") != "search"):
             return self.show_screen("🔑 NO KEYS YET",
                                     "\n  Claude Free works without keys, using Kilo's free models\n"
                                     "  (about 200 requests an hour).\n\n"
@@ -959,6 +975,14 @@ class Launcher(Gtk.ApplicationWindow):
                 GLib.idle_add(lambda: save_btn.set_sensitive(True) or False)
 
         def test():
+            if p.get("kind") == "search":
+                r = subprocess.run([os.path.join(HOME, ".local/bin/claude-search"), "--check"], capture_output=True, text=True)
+                GLib.idle_add(say, {0: f"✅ Saved and working. Claude Free can now search the whole web.",
+                                    2: f"❌ Saved, but {p['name'].split(' (')[0]} says the key is not valid. Copy it again and paste it here.",
+                                    3: "✅ Saved. The key works, but this month's free searches are used up."}.get(
+                    r.returncode, "💾 Saved, but the test got no answer. Try again later." + warn), "good" if r.returncode in (0, 3) else
+                    "bad" if r.returncode == 2 else "wait")
+                return
             svc = os.path.join(HOME, ".local/bin/claude-free-service")
             try:
                 if subprocess.run([svc, "enabled"]).returncode != 0:

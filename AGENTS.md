@@ -84,6 +84,11 @@ Explain things simply: the user may not be technical.
   translator, document tools and Offline, and never stops on a failed optional part.
 - The launcher's API KEYS screen reads `~/.config/claude-free/providers.json` (from `config/providers.json`: name, url,
   steps, key prefix, test model). The translator skips providers whose key is empty (`_NO_KEY` in usage_logger.py).
+- `claude-search` (pre-allowed in Claude Free): Tavily (`~/.claude-free/tavily-key`, 1,000/month) or Wikipedia without
+  a key. Quick = 1 search, Tavily's own answer if any (0 AI tokens), else best passages (~3.5K chars) -> 1 AI call via the
+  translator (thinking off). --deep = <=3 planned queries, best passages of <=7 pages (~9K chars) -> 1 AI call.
+  Answers are cached 24 h in ~/.cache/claude-search. `--check` tests the Tavily key (exit 0 ok, 2 bad key, 3 used up).
+  Never let the AI fetch pages with curl/python instead: each costs a ~33K-token safety check.
 - `claude-free-taskcost` is a Stop hook in Claude Free settings: it sums `usage.log` lines between the user's last
   message and the end of the task and shows "🧾 Task: … tokens sent …" (two sessions at the same time mix their totals).
 - `claude-free-map` writes `.claude/PROJECT_MAP.md` and a short pointer block in the project's `CLAUDE.md`.

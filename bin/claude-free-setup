@@ -48,7 +48,7 @@ limit() {  # seconds, command...  (macOS has no "timeout" command)
   else perl -e 'alarm shift; exec @ARGV' "$t" "$@"; fi
 }
 ollama_has() { command -v ollama >/dev/null && limit 8 ollama list 2>/dev/null | awk '{print $1}' | grep -qx "$1"; }
-key_count() { local n=0 p; for p in munito gemini zai openrouter cloudflare groq kilo nova; do [[ -s "$KEY_DIR/$p-key" ]] && n=$((n+1)); done; echo "$n"; }
+key_count() { local n=0 p; for p in munito gemini zai openrouter cloudflare groq kilo nova tavily; do [[ -s "$KEY_DIR/$p-key" ]] && n=$((n+1)); done; echo "$n"; }
 
 # state: yes / no / partial, plus a short note
 state() { case "$1" in
@@ -71,7 +71,7 @@ state() { case "$1" in
   offline-big) if ollama_has "$BIG"; then echo "yes|"; else echo "no|"; fi ;;
   keys)       local n; n=$(key_count)
               if ((n == 0)); then echo "no|none yet: Claude Free uses Kilo's free models only"
-              elif ((n < 8)); then echo "partial|$n of 8 added"; else echo "yes|8 of 8 added"; fi ;;
+              elif ((n < 9)); then echo "partial|$n of 9 added"; else echo "yes|9 of 9 added"; fi ;;
 esac; }
 
 status() {

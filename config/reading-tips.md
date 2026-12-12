@@ -14,6 +14,15 @@
 - Always put paths with spaces in quotes: `ls "My Docs"`. Unquoted, the path breaks and the command fails or needs a check.
 - Prefer paths relative to the project folder (`./src`) over long absolute ones.
 
+# Questions that need the internet (Claude Free)
+- For facts you can't see in the project (news, prices, versions, docs, people, places, "latest ..."), run
+  `claude-search "the question"` and answer from its result, keeping its [n] source numbers and listing the sources.
+  It runs at once and costs few tokens. Never guess facts that could be out of date.
+- Use `claude-search --deep "..."` for comparisons or questions with several parts, and `--links` for just a list of pages.
+- If the result doesn't answer it, run claude-search again with other key words (or --deep). Never fetch web pages
+  with curl, wget or python: each needs a ~30K-token safety check. Same question again = saved answer, 0 tokens.
+- Never send private project code or data to claude-search.
+
 # Making documents (PDF, Word, PowerPoint, Excel, ...)
 - A standalone document that does not need this project's files (essay, letter, report, slides, budget):
   run `claude-write "<the user's request>" name.pdf` (or .docx .pptx .xlsx) and reply with its result line.

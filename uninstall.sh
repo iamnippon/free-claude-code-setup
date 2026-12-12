@@ -14,18 +14,21 @@ else
   rm -f ~/.config/systemd/user/claude-free-proxy.service
   systemctl --user daemon-reload
 fi
-rm -rf ~/.local/share/claude-free-proxy ~/.local/share/claude-free-tools ~/.config/claude-free ~/.claude-free/maps
+rm -rf ~/.local/share/claude-free-proxy ~/.local/share/claude-free-tools ~/.config/claude-free ~/.cache/claude-search ~/.claude-free/maps
 rm -f ~/.local/bin/claude-launcher ~/.local/bin/claude-launcher-game ~/.local/bin/claude-launcher-classic \
       ~/.local/bin/claude-free-usage ~/.local/bin/claude-free-statusline ~/.local/bin/claude-free-keys \
       ~/.local/bin/claude-free-service ~/.local/bin/claude-free-splash \
-      ~/.local/bin/claude-free-map ~/.local/bin/claude-continue ~/.local/bin/claude-peek ~/.local/bin/claude-make ~/.local/bin/claude-write ~/.local/bin/claude-free-taskcost ~/.local/bin/claude-free-fixpath ~/.local/bin/claude-free-setup \
+      ~/.local/bin/claude-free-map ~/.local/bin/claude-continue ~/.local/bin/claude-peek ~/.local/bin/claude-make ~/.local/bin/claude-write ~/.local/bin/claude-free-taskcost ~/.local/bin/claude-free-fixpath ~/.local/bin/claude-free-setup ~/.local/bin/claude-search \
       ~/.claude/commands/savepoint.md ~/.claude-free/commands/savepoint.md ~/.claude-local/commands/savepoint.md \
       ~/.claude-free/agents/explorer.md \
       ~/.local/share/applications/claude-launcher.desktop ~/.local/share/icons/claude-launcher.svg \
       ~/.local/share/icons/hicolor/scalable/apps/claude-launcher.svg
 # remove the neon "Claude Game" terminal profile (your default profile is untouched)
 UUID=c1a0de9a-6a3e-4c0d-9e11-c1a0de9a3e11
-if command -v gsettings >/dev/null && gsettings list-schemas 2>/dev/null | grep -qx org.gnome.Terminal.ProfilesList; then
+# Terminal settings are shared by the whole user account (not by $HOME), so a test uninstall
+# with another HOME must not touch them.
+REAL_HOME=$(getent passwd "$(id -un)" 2>/dev/null | cut -d: -f6); REAL_HOME=${REAL_HOME:-$HOME}
+if [[ "$HOME" == "$REAL_HOME" && "${CLAUDE_FREE_TEST:-0}" != 1 ]] && command -v gsettings >/dev/null && gsettings list-schemas 2>/dev/null | grep -qx org.gnome.Terminal.ProfilesList; then
   L=$(gsettings get org.gnome.Terminal.ProfilesList list)
   gsettings set org.gnome.Terminal.ProfilesList list "$(sed "s/, '$UUID'//; s/'$UUID', //" <<<"$L")"
   dconf reset -f "/org/gnome/terminal/legacy/profiles:/:$UUID/" 2>/dev/null

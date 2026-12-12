@@ -337,6 +337,7 @@ Inside your project folder:
 | `claude-local` | Offline model on your computer | Free |
 | `claude-free-usage` | Free usage left today (`--details` for more) | — |
 | `claude-free-keys` | Add or change your free keys (or the launcher's 🔑 API KEYS screen) | — |
+| `claude-search "question"` | Search the internet: a short answer with numbered sources (`--deep` for harder questions, `--links` for just the list). Claude Free uses it by itself | Few tokens |
 | `claude-free-setup` | See what's installed; add a part you skipped (`claude-free-setup install offline`) | — |
 | `claude-continue` | Continue your last work in Claude Free (`--local` Offline, `--pro` Pro) | — |
 | `claude-write "3-page essay on …" essay.pdf` | Write a whole document with **one** cheap request (PDF, Word, slides, Excel); fits page counts | — |
@@ -474,6 +475,13 @@ Each command uses its own settings folder (`~/.claude-free`, `~/.claude-local`),
 ---
 
 ## Version history
+
+### Unreleased: internet search, and a bigger terminal
+- **Claude Free can search the internet.** Ask anything that needs current facts (news, prices, versions, docs, "who is…") and Claude Free runs the new `claude-search` command by itself: it searches, reads the most relevant parts of the best pages, and answers in a few sentences with numbered **[1] sources** and their links. You can also run it yourself: `claude-search "question"`, `claude-search --deep "harder question"` (up to 3 searches, reads whole pages), `claude-search --links "..."` (just the list, 0 AI tokens).
+- **Built not to waste tokens.** The same question within 24 hours gets the saved answer (0 tokens). A quick search uses the search service's own answer when it has one (0 AI tokens). Otherwise only the most relevant passages of each page go to the AI, once, with its hidden thinking off: about **900 tokens** for a quick answer and **~2,000–2,400** for a deep one. Claude Free's conversation receives only the finished answer, not the pages. Measured on "Who is the current UN Secretary-General, and when did their term start? Give sources." in Claude Free: the first try, where the AI fetched pages itself, used **318,056 tokens and 7 safety checks**; with `claude-search` it used **36,807 tokens (−88%), 0 checks, 20 s**, with the right answer and sources.
+- **Whole web with a free Tavily key** (1,000 searches a month, no card): add it in the launcher's **🔑 API KEYS** screen (it has the steps; SAVE & TEST checks the key) or with `claude-free-keys`. Without a key it searches **Wikipedia** only, which is good for general knowledge but misses news and many specific pages. Your question goes to the search service and your free AI, so don't search for private material. (Gemini's Google Search and Groq's search models aren't free any more, and DuckDuckGo blocks automatic searches, so they aren't used.)
+- **The launcher's Claude window opens maximized** (Linux, Mac and Windows) instead of a small 80-column window. Prefer a normal size? Put the word `standard` in `~/.config/claude-launcher/window` (140 × 42, resizable).
+- **Fixed:** an uninstall run with a different home folder (used in tests) could remove your neon "Claude Game" terminal profile. It now leaves your terminal settings alone in that case.
 
 ### Version 2.7: Amazon Nova, the right AI for each job, and install only what you want
 - **Skip anything during the install; it still finishes.** Only Python is required. If Claude Code, the translator, document tools, Offline mode or a system package fails or is skipped, the installer carries on and ends with a list of what's installed. Tested on a fresh install with nothing downloaded and no keys.
