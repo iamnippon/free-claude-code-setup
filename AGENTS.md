@@ -84,6 +84,12 @@ Explain things simply: the user may not be technical.
   translator, document tools and Offline, and never stops on a failed optional part.
 - The launcher's API KEYS screen reads `~/.config/claude-free/providers.json` (from `config/providers.json`: name, url,
   steps, key prefix, test model). The translator skips providers whose key is empty (`_NO_KEY` in usage_logger.py).
+- Windows: `setup.ps1` (run with `powershell -ExecutionPolicy Bypass -c "irm .../setup.ps1 | iex"`, never the Linux
+  `curl | bash` line in CMD). It installs WSL/Ubuntu (`wsl --install -d Ubuntu --web-download --no-launch`), makes the
+  Ubuntu user and systemd via a root script file (`wsl -u root`), runs setup.sh inside Ubuntu, then writes .cmd shims to
+  %LOCALAPPDATA%\FreeClaudeCode\bin (on the user PATH; each runs `wsl.exe -d Ubuntu --cd "%CD%" -e /bin/bash -ic "cmd \"$@\""`)
+  and "Claude Launcher" shortcuts (Desktop, Start menu; wslg.exe if present). FCC_REMOVE=1 removes the Windows parts,
+  FCC_TEST=1 skips WSL (CI), FCC_DISTRO picks a distro.
 - `claude-search` (pre-allowed in Claude Free): Tavily (`~/.claude-free/tavily-key`, 1,000/month) or Wikipedia without
   a key. Quick = 1 search, Tavily's own answer if any (0 AI tokens), else best passages (~3.5K chars) -> 1 AI call via the
   translator (thinking off). --deep = <=3 planned queries, best passages of <=7 pages (~9K chars) -> 1 AI call.

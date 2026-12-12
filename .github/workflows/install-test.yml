@@ -136,3 +136,43 @@ jobs:
           test ! -e ~/.local/bin/claude-launcher
           ! grep -q "free-claude-code-setup" ~/.bashrc
           sleep 3; ! curl -s -m 2 http://127.0.0.1:4000/health/liveliness
+
+  windows:
+    # GitHub's Windows machines can't run Ubuntu inside WSL, so this checks the Windows side of setup.ps1:
+    # it runs on Windows PowerShell 5.1, makes the commands, PATH entry and shortcuts, and removes them again.
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Windows installer (Windows parts)
+        shell: powershell
+        env:
+          FCC_TEST: '1'
+        run: |
+          $ErrorActionPreference = 'Stop'
+          powershell -NoProfile -ExecutionPolicy Bypass -File setup.ps1
+          $b = Join-Path $env:LOCALAPPDATA 'FreeClaudeCode\bin'
+          foreach ($c in 'claude-free','claude-local','claude-launcher','claude-pro','claude-search','claude-free-keys') {
+            if (-not (Test-Path "$b\$c.cmd")) { throw "missing $c.cmd" }
+          }
+          Get-Content "$b\claude-free.cmd"
+          if ((Get-Content -Raw "$b\claude-free.cmd") -notmatch 'wsl\.exe -d Ubuntu --cd "%D%" -e /bin/bash -ic "claude-free \\"\$@\\"" claude-free %\*') { throw 'unexpected command line' }
+          if (-not (([Environment]::GetEnvironmentVariable('Path','User') -split ';') -contains $b)) { throw 'bin folder not on PATH' }
+          $sh = New-Object -ComObject WScript.Shell
+          foreach ($l in (Join-Path ([Environment]::GetFolderPath('Desktop')) 'Claude Launcher.lnk'), (Join-Path ([Environment]::GetFolderPath('Programs')) 'Claude Launcher.lnk')) {
+            if (-not (Test-Path $l)) { throw "no shortcut $l" }
+            $s = $sh.CreateShortcut($l); "$l -> $($s.TargetPath) $($s.Arguments) | $($s.IconLocation)"
+            if ($s.Arguments -notmatch 'claude-launcher') { throw 'shortcut does not start the launcher' }
+          }
+          if (-not (Test-Path (Join-Path $env:LOCALAPPDATA 'FreeClaudeCode\claude-launcher.ico'))) { throw 'no icon' }
+      - name: Same script the way users run it (irm | iex), then remove
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:FCC_TEST = '1'; Get-Content -Raw setup.ps1 | Invoke-Expression
+          $env:FCC_REMOVE = '1'; Get-Content -Raw setup.ps1 | Invoke-Expression
+          $b = Join-Path $env:LOCALAPPDATA 'FreeClaudeCode\bin'
+          if (Test-Path $b) { throw 'bin folder not removed' }
+          if (([Environment]::GetEnvironmentVariable('Path','User') -split ';') -contains $b) { throw 'PATH entry not removed' }
+          if (Test-Path (Join-Path ([Environment]::GetFolderPath('Desktop')) 'Claude Launcher.lnk')) { throw 'shortcut not removed' }
+          'removed cleanly'

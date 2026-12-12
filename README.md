@@ -217,21 +217,30 @@ Good to know:
 
 Not supported: Windows 7, 8 and 8.1, 32-bit Windows, and computers where your school or office blocks WSL. Windows on ARM (e.g. Snapdragon laptops) is untested.
 
-**Install on Windows (one extra step):**
+**Install on Windows (one line, in CMD or PowerShell):**
 
-1. Right-click the **Start** button → **Terminal (Admin)** or **PowerShell (Admin)**, then run:
-   ```powershell
-   wsl --install -d Ubuntu
-   ```
-2. **Restart** your computer. Ubuntu opens by itself; choose a username and password (they're only for Ubuntu).
-3. In the **Ubuntu** window, follow [4. Install](#4-install-about-10-minutes) below, same as Linux.
-   - The first time, the installer may ask you to restart WSL: close Ubuntu, run `wsl --shutdown` in PowerShell, open **Ubuntu** from the Start menu, and run the install line again.
+Press <kbd>Win</kbd>+<kbd>R</kbd>, type `cmd`, press Enter, then paste this line and press Enter:
 
-**Using it on Windows:** open **Ubuntu** from the Start menu, then type `claude-launcher` (it may also appear in the Start menu as *Claude Launcher*). Keep your projects inside Ubuntu, e.g. `~/projects`, not on `C:`, because it's much faster. To open files Claude made (PDF, Word, slides…) in Windows, type `explorer.exe .` in that folder, or find them in File Explorer under **Linux → Ubuntu → home**.
+```bat
+powershell -ExecutionPolicy Bypass -c "irm https://raw.githubusercontent.com/iamnippon/free-claude-code-setup/main/setup.ps1 | iex"
+```
+
+> ⚠️ **Don't use the Linux line (`curl … | bash`) in CMD.** In CMD, `bash` means WSL, which fails with *"Windows Subsystem for Linux has no installed distributions"* until Ubuntu is installed. The Windows line above does that for you.
+
+It does everything by itself:
+1. **Installs WSL and Ubuntu** if they're missing. Windows may ask for permission. If it says to restart, **restart and paste the same line again**: it continues where it stopped.
+2. **Asks you to choose an Ubuntu user name and password** (only for Ubuntu; nothing shows while you type the password), and switches on what WSL needs.
+3. **Runs the normal installer inside Ubuntu**: it asks for that Ubuntu password and your free keys (Enter skips any; you can add them later in the launcher).
+4. **Adds the commands to Windows:** `claude-free`, `claude-local`, `claude-launcher`, `claude-search`, `claude-free-keys` and more work in **any CMD or PowerShell window, in any folder**. (`claude-pro` starts Claude Pro inside Ubuntu.)
+5. **Puts a "Claude Launcher" shortcut on your Desktop** and in the Start menu. Double-click it to open the game launcher.
+
+**Using it on Windows:** double-click **Claude Launcher** on the Desktop, or open a **new** CMD or PowerShell window, go to your project folder and type `claude-free`. Projects inside Ubuntu (in File Explorer under **Linux → Ubuntu → home**) are much faster than folders on `C:`. Run the same install line again any time to update. To remove the Windows commands and shortcut: in CMD run `set FCC_REMOVE=1` and then the install line.
 
 ---
 
 ## 4. Install (about 10 minutes)
+
+> 🪟 **On Windows, use the Windows line instead:** see [Windows users](#windows-users). This section is for Linux and Mac.
 
 **Step 1.** Open the **Terminal**: press <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>T</kbd>.
 
@@ -476,7 +485,8 @@ Each command uses its own settings folder (`~/.claude-free`, `~/.claude-local`),
 
 ## Version history
 
-### Unreleased: internet search, and a bigger terminal
+### Unreleased: internet search, a bigger terminal, and a real Windows installer
+- **One-line Windows install from CMD or PowerShell** (`setup.ps1`): installs WSL and Ubuntu if missing (continues after a restart), creates the Ubuntu user, switches on WSL's background services, runs the normal installer inside Ubuntu, then makes `claude-free`, `claude-local`, `claude-launcher`, `claude-search` and the other commands work in **any CMD or PowerShell window and folder**, and puts a **Claude Launcher shortcut on the Desktop** and in the Start menu. Before, pasting the Linux line in CMD failed with "Windows Subsystem for Linux has no installed distributions", and after installing, CMD didn't know `claude-free`. The automatic tests now also run on Windows (the Windows side; GitHub's Windows machines can't run Ubuntu inside WSL).
 - **Claude Free can search the internet.** Ask anything that needs current facts (news, prices, versions, docs, "who is…") and Claude Free runs the new `claude-search` command by itself: it searches, reads the most relevant parts of the best pages, and answers in a few sentences with numbered **[1] sources** and their links. You can also run it yourself: `claude-search "question"`, `claude-search --deep "harder question"` (up to 3 searches, reads whole pages), `claude-search --links "..."` (just the list, 0 AI tokens).
 - **Built not to waste tokens.** The same question within 24 hours gets the saved answer (0 tokens). A quick search uses the search service's own answer when it has one (0 AI tokens). Otherwise only the most relevant passages of each page go to the AI, once, with its hidden thinking off: about **900 tokens** for a quick answer and **~2,000–2,400** for a deep one. Claude Free's conversation receives only the finished answer, not the pages. Measured on "Who is the current UN Secretary-General, and when did their term start? Give sources." in Claude Free: the first try, where the AI fetched pages itself, used **318,056 tokens and 7 safety checks**; with `claude-search` it used **36,807 tokens (−88%), 0 checks, 20 s**, with the right answer and sources.
 - **Whole web with a free Tavily key** (1,000 searches a month, no card): add it in the launcher's **🔑 API KEYS** screen (it has the steps; SAVE & TEST checks the key) or with `claude-free-keys`. Without a key it searches **Wikipedia** only, which is good for general knowledge but misses news and many specific pages. Your question goes to the search service and your free AI, so don't search for private material. (Gemini's Google Search and Groq's search models aren't free any more, and DuckDuckGo blocks automatic searches, so they aren't used.)
