@@ -475,7 +475,7 @@ Each command uses its own settings folder (`~/.claude-free`, `~/.claude-local`),
 
 ## Version history
 
-### Unreleased: Amazon Nova, the right AI for each job, and install only what you want
+### Version 2.7: Amazon Nova, the right AI for each job, and install only what you want
 - **Skip anything during the install; it still finishes.** Only Python is required. If Claude Code, the translator, document tools, Offline mode or a system package fails or is skipped, the installer carries on and ends with a list of what's installed. Tested on a fresh install with nothing downloaded and no keys.
 - **Add skipped parts later, from the launcher.** The new **🧩 SETUP** screen (key `0`) shows every part as installed, partly installed or missing. Click a missing one: it says what it does and how much it downloads, asks first, and installs it in a terminal window. Starting a mode that needs a missing part (for example OFFLINE) offers to install it instead. The menu shows "2 NOT INSTALLED" while anything is missing. Same from the command line: `claude-free-setup`.
 - **🔑 API KEYS screen** (key `9`): every provider with SAVED / NOT ADDED, a click opens its step-by-step guide, a button for its sign-up page, and a hidden box to paste the key. **SAVE & TEST** stores it only on this computer (readable by you only), restarts the translator and sends one tiny test request, so you know right away if the key works. **OPEN KEY FOLDER** opens the folder where the keys are kept. Wrong-looking keys (too short, a Nova key on another provider, a bad Cloudflare account ID) are refused before saving.
