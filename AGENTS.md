@@ -10,8 +10,8 @@ Explain things simply: the user may not be technical.
 ## Rules
 
 - **Never ask the user to paste an API key into the chat**, and never print, log or commit one.
-  Keys are entered only through `claude-free-keys` (hidden input), which saves them to
-  `~/.claude-free/<provider>-key` with mode 600.
+  Keys are entered only through `claude-free-keys` (hidden input) or the launcher's API KEYS screen
+  (a hidden password box), which save them to `~/.claude-free/<provider>-key` with mode 600.
 - Everything here is **free**. Never suggest paid plans or adding credit. Tell OpenRouter users to
   set their key's credit limit to **$0**.
 - **Never touch `~/.claude/` or the user's Pro login.** Never add `ANTHROPIC_*` variables to
@@ -78,6 +78,12 @@ Explain things simply: the user may not be technical.
   `~/.claude-free/maps` is in `additionalDirectories`, so reading it needs no safety check.
 - `claude-peek`: scanned PDFs are OCR'd (pdftoppm 200 dpi + tesseract, first 10 pages, temp dir); output is cut into
   12K-character parts (`--from N`); `--full` prints everything.
+- `claude-free-setup` lists and installs the optional parts (claude, translator, docs, offline, offline-big, keys);
+  `status --json` feeds the launcher's SETUP screen; `install PART --yes` is what SETUP runs in a terminal. It reads
+  `~/.local/share/claude-free-tools/setup/` (requirements.txt, ollama-override.conf). install.sh calls it for the
+  translator, document tools and Offline, and never stops on a failed optional part.
+- The launcher's API KEYS screen reads `~/.config/claude-free/providers.json` (from `config/providers.json`: name, url,
+  steps, key prefix, test model). The translator skips providers whose key is empty (`_NO_KEY` in usage_logger.py).
 - `claude-free-taskcost` is a Stop hook in Claude Free settings: it sums `usage.log` lines between the user's last
   message and the end of the task and shows "🧾 Task: … tokens sent …" (two sessions at the same time mix their totals).
 - `claude-free-map` writes `.claude/PROJECT_MAP.md` and a short pointer block in the project's `CLAUDE.md`.

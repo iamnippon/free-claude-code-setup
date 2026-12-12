@@ -150,7 +150,7 @@ Click a provider to open its steps. Button names can change a little over time; 
 3. Copy the key (it looks like `1234abcd-…-…-…-…`) into your note.
 </details>
 
-Got your keys? Now [check your computer](#3-will-it-work-on-my-computer) and [install](#4-install-about-10-minutes). Forgot one or want to add more later? Run `claude-free-keys` any time.
+Got your keys? Now [check your computer](#3-will-it-work-on-my-computer) and [install](#4-install-about-10-minutes). Forgot one or want to add more later? Open **Claude Launcher → 🔑 API KEYS**: it lists every provider, shows which keys you have, has these same steps for each one, and a box to paste the key (or run `claude-free-keys`).
 
 ---
 
@@ -257,7 +257,9 @@ curl -fsSL https://raw.githubusercontent.com/iamnippon/free-claude-code-setup/ma
   | 8 | Amazon Nova | your Nova key |
 
   **Read the provider name on each question** before pasting. Paste the key, press <kbd>Enter</kbd>; nothing shows while you paste, that's normal, and it says `saved`. For a provider you don't have, just press <kbd>Enter</kbd> to skip. (An Amazon Nova key pasted at the wrong question is saved as Nova anyway.)
+- **Document tools?** Answer **Y** to read PDFs, Word, Excel and scanned pages and to make documents (about 250 MB).
 - **Offline mode?** Answer **Y** if you have 8 GB RAM or more.
+- **Skip anything you like.** The install finishes either way and ends with a list of what's installed. Add a skipped part later from **Claude Launcher → 🧩 SETUP** (it asks before downloading), or with `claude-free-setup`. Missing keys can be added in **🔑 API KEYS**.
 
 **Step 4.** When it says **Done!**, close the Terminal. ✅
 
@@ -334,7 +336,8 @@ Inside your project folder:
 | `claude` | Your Claude Pro plan | Your subscription |
 | `claude-local` | Offline model on your computer | Free |
 | `claude-free-usage` | Free usage left today (`--details` for more) | — |
-| `claude-free-keys` | Add or change your free keys | — |
+| `claude-free-keys` | Add or change your free keys (or the launcher's 🔑 API KEYS screen) | — |
+| `claude-free-setup` | See what's installed; add a part you skipped (`claude-free-setup install offline`) | — |
 | `claude-continue` | Continue your last work in Claude Free (`--local` Offline, `--pro` Pro) | — |
 | `claude-write "3-page essay on …" essay.pdf` | Write a whole document with **one** cheap request (PDF, Word, slides, Excel); fits page counts | — |
 | `claude-make source.md out.pdf` | Turn one Markdown/HTML/CSV file into a finished PDF, Word, PowerPoint, Excel, OpenDocument, web page or image | — |
@@ -472,7 +475,11 @@ Each command uses its own settings folder (`~/.claude-free`, `~/.claude-local`),
 
 ## Version history
 
-### Unreleased: Amazon Nova, and the right AI for each job
+### Unreleased: Amazon Nova, the right AI for each job, and install only what you want
+- **Skip anything during the install; it still finishes.** Only Python is required. If Claude Code, the translator, document tools, Offline mode or a system package fails or is skipped, the installer carries on and ends with a list of what's installed. Tested on a fresh install with nothing downloaded and no keys.
+- **Add skipped parts later, from the launcher.** The new **🧩 SETUP** screen (key `0`) shows every part as installed, partly installed or missing. Click a missing one: it says what it does and how much it downloads, asks first, and installs it in a terminal window. Starting a mode that needs a missing part (for example OFFLINE) offers to install it instead. The menu shows "2 NOT INSTALLED" while anything is missing. Same from the command line: `claude-free-setup`.
+- **🔑 API KEYS screen** (key `9`): every provider with SAVED / NOT ADDED, a click opens its step-by-step guide, a button for its sign-up page, and a hidden box to paste the key. **SAVE & TEST** stores it only on this computer (readable by you only), restarts the translator and sends one tiny test request, so you know right away if the key works. **OPEN KEY FOLDER** opens the folder where the keys are kept. Wrong-looking keys (too short, a Nova key on another provider, a bad Cloudflare account ID) are refused before saving.
+- **Claude Free uses only the keys you have.** Providers with no key are never chosen, so no time is lost on failed requests. With no keys at all it uses Kilo's free models.
 - **No Claude Pro or Claude account needed, and now no login screen.** A brand-new Claude Code opened Claude Free on "Select login method" (subscription, Console or cloud), which stopped people without a plan. The installer now marks first-run setup as done in Claude Free's and Offline's own settings folders, so they start straight away. Tested on a fresh setup with no Claude account: straight to "Do you trust this folder?", then an answer through Munito. The README also has a step-by-step guide to getting all 8 free keys **before** installing, in the order the installer asks for them.
 - **The right AI for each job, even inside one task.** Instead of one fixed order, every AI has a strengths profile (coding, seeing pictures, speed, writing, memory, free quota) and each step is matched to the job it is: a normal coding step, **fixing after a failed command or test** (goes to the strongest coder left), reading for the explorer, a safety check, a document, a picture or a title. Jobs that send a lot and get a short answer (safety checks, the explorer) now go to providers that count requests instead of tokens, so they no longer eat Munito's daily tokens. Measured on a "run the tests, fix the bug" task with Munito DeepSeek used up: the step after the failing test went to NVIDIA Nemotron 550B, the rest stayed on Munito, tests passed; 5 steps and **28,003 tokens vs 27,158 before (+3%)**, because the stronger model counts the same text as slightly more tokens. An explorer question was answered correctly with its ~17,000 tokens of reading on Gemini's request quota instead of Munito's.
 - **New free provider: Amazon Nova.** A free key from nova.amazon.com/dev (no card) gives **500 requests a day on Nova 2 Lite** (20 a minute) and 250 on Nova Pro. Nova 2 Lite comes right after Munito DeepSeek-V4 in `auto`, so it takes over when Munito and Gemini run low; Nova Pro reads pictures. Free supply goes from ~570M to **almost 1 billion tokens a month** (~960M). Save the key with `claude-free-keys` (it asks for Amazon Nova last). Tested through the translator: a tool call on both models, a red test picture named correctly by Nova Pro (Nova 2 Lite said "black", so it gets no pictures), and a real Claude Free task, writing and running a Python script, done correctly on Nova 2 Lite in **61 s, 3 steps, 27,732 tokens**. Nova 2 Pro is listed on the keys page but a free key gets "model not found", so it isn't used.

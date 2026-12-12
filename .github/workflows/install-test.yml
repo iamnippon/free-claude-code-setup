@@ -43,6 +43,18 @@ jobs:
           if [ "$(uname)" = Darwin ]; then zsh -ic 'type claude-free claude-local' ; fi
           ~/.local/bin/claude --version
 
+      - name: Setup status, key list, and no-key model choice
+        run: |
+          ~/.local/bin/claude-free-setup status
+          ~/.local/bin/claude-free-setup status --json | python3 -c "import json,sys; d={p['id']: p for p in json.load(sys.stdin)}; assert set(d) == {'claude','translator','docs','offline','offline-big','keys'}, d; print({k: v['state'] for k, v in d.items()})"
+          python3 -c "import json,os; p=json.load(open(os.path.expanduser('~/.config/claude-free/providers.json'))); assert len(p) == 8 and all(x['steps'] and x['url'] and x['test'] for x in p); print(len(p), 'providers')"
+          ~/.local/bin/claude-free-setup install offline-big < /dev/null | grep -q "needs Offline mode first\|already installed\|Skipped"
+          cd proxy && env -i HOME=/nonexistent PATH="$PATH" KILO_API_KEY=anonymous ~/.local/share/claude-free-proxy/venv/bin/python -c "
+          import usage_logger as u
+          for k in ('auto', 'auto-fast', 'auto-agent'):
+              m = u._choose({'model': k, 'messages': [{'role': 'user', 'content': 'hi'}], 'tools': [1]}); print(k, m)
+              assert m.startswith('kilo-'), m"
+
       - name: Usage meter and HUD run
         run: |
           ~/.local/bin/claude-free-usage --no-live | head -20

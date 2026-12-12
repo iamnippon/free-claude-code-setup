@@ -17,6 +17,13 @@ LOCAL_DIR="$HOME/.claude-local"
 BIN="$HOME/.local/bin"
 TEST="${CLAUDE_FREE_TEST:-0}"   # 1 = copy files only (no apt, sudo, services or downloads)
 OFFLINE="${CLAUDE_FREE_OFFLINE:-}"   # y / n = answer the offline-mode question in advance
+DOCS="${CLAUDE_FREE_DOCS:-}"         # y / n = answer the document-tools question in advance
+# Only Python is really required. Anything else that fails or is skipped is listed at the end, and can be
+# added later with  claude-free-setup  or the launcher's SETUP screen.
+SETUP=("$REPO_DIR/bin/claude-free-setup")
+export CLAUDE_FREE_SETUP_DATA="$HOME/.local/share/claude-free-tools/setup"   # kept for adding parts later
+mkdir -p "$CLAUDE_FREE_SETUP_DATA"
+cp "$REPO_DIR/proxy/requirements.txt" "$REPO_DIR/config/ollama-override.conf" "$CLAUDE_FREE_SETUP_DATA/"
 IS_MAC=0; [[ "$(uname)" == Darwin ]] && IS_MAC=1
 PY=python3
 say()  { printf '\n\033[1;36m==> %s\033[0m\n' "$*"; }
@@ -53,16 +60,19 @@ if [[ "$IS_MAC" == 1 && "$TEST" != 1 ]]; then
   if ! command -v brew >/dev/null; then
     echo "Installing Homebrew, the standard Mac package manager."
     echo "It asks for your Mac password and to press RETURN."
-    /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)" < /dev/tty
-    brew_env
+    /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)" < /dev/tty \
+      || warn "Homebrew did not install. Continuing with what this Mac has."
+    brew_env || true
   fi
-  echo "Installing Python and the launcher's window toolkit (a few minutes the first time) ..."
-  brew install -q python pygobject3 gtk4 librsvg poppler tesseract
-  PY="$(brew --prefix)/bin/python3"
+  if command -v brew >/dev/null; then
+    echo "Installing Python and the launcher's window toolkit (a few minutes the first time) ..."
+    brew install -q python pygobject3 gtk4 librsvg || warn "Some Homebrew packages did not install; the launcher may not open (claude-free still works)."
+    [[ -x "$(brew --prefix)/bin/python3" ]] && PY="$(brew --prefix)/bin/python3"
+  fi
 fi
 if [[ "$IS_MAC" != 1 && "$TEST" != 1 ]]; then
   say "Checking system packages"
-  PKGS=(curl git python3-venv python3-pip zenity python3-gi gir1.2-gtk-4.0 poppler-utils tesseract-ocr catdoc libpango-1.0-0 libpangoft2-1.0-0)
+  PKGS=(curl git python3-venv python3-pip zenity python3-gi gir1.2-gtk-4.0)   # document tools: claude-free-setup install docs
   command -v gnome-shell >/dev/null && PKGS+=(gnome-terminal)
   if [[ "$IS_WSL" == 1 ]]; then   # windows open on the Windows desktop through WSLg
     for p in gnome-terminal dbus-x11 fonts-ubuntu fonts-noto-color-emoji; do
@@ -74,7 +84,8 @@ if [[ "$IS_MAC" != 1 && "$TEST" != 1 ]]; then
   if ((${#MISSING[@]})); then
     if command -v apt-get >/dev/null; then
       echo "Installing: ${MISSING[*]} (needs your password)"
-      sudo apt-get update -qq && sudo apt-get install -y "${MISSING[@]}"
+      sudo apt-get update -qq && sudo apt-get install -y "${MISSING[@]}" \
+        || warn "Some system packages did not install. Continuing; anything that needs them is listed at the end."
     else
       warn "Not Debian/Ubuntu: please install ${MISSING[*]} yourself, then run this again."
     fi
@@ -90,7 +101,7 @@ if [[ "$TEST" != 1 ]]; then
     echo "Already installed: $(claude --version 2>/dev/null | head -1)"
   else
     echo "Installing Claude Code (official installer) ..."
-    curl -fsSL https://claude.ai/install.sh | bash
+    curl -fsSL https://claude.ai/install.sh | bash || warn "Claude Code did not install. Continuing; add it later: claude-free-setup install claude"
   fi
 fi
 
@@ -104,18 +115,9 @@ for f in config.yaml usage_logger.py run.sh; do
   cp "$REPO_DIR/proxy/$f" "$PROXY_DIR/$f"
 done
 chmod 700 "$PROXY_DIR/run.sh"; chmod 600 "$PROXY_DIR/config.yaml"
-if [[ "$TEST" != 1 ]]; then
-  [[ -x "$PROXY_DIR/venv/bin/litellm" ]] || {
-    "$PY" -m venv "$PROXY_DIR/venv"
-    "$PROXY_DIR/venv/bin/pip" install -q --upgrade pip
-    echo "Downloading LiteLLM (a few minutes) ..."
-  }
-  "$PROXY_DIR/venv/bin/pip" install -q -r "$REPO_DIR/proxy/requirements.txt"
-  # document tools for claude-make (Word, PowerPoint, Excel, Markdown), in their own small venv
-  TOOLS_VENV="$HOME/.local/share/claude-free-tools/venv"
-  [[ -x "$TOOLS_VENV/bin/python" ]] || "$PY" -m venv "$TOOLS_VENV"
-  "$TOOLS_VENV/bin/pip" install -q --disable-pip-version-check markdown python-docx python-pptx openpyxl weasyprint
-fi
+mkdir -p "$HOME/.config/claude-free"
+cp "$REPO_DIR/config/providers.json" "$HOME/.config/claude-free/providers.json"
+# (the translator's program itself is installed and started in step 6)
 
 # ---------------------------------------------------------------- 4. keys (your own, free)
 say "Your free AI keys"
@@ -222,13 +224,14 @@ for src, dst, hud in (("claude-free-settings.json", free_dir, True), ("claude-lo
         cur["statusLine"] = {"type": "command", "command": os.path.join(bin_dir, "claude-free-statusline"), "padding": 0}
     json.dump(cur, open(path, "w"), indent=2)
 PY
-if ls "$KEY_DIR"/{munito,gemini,zai,openrouter,cloudflare,groq}-key >/dev/null 2>&1; then
-  echo "Keys already saved. To add or change them later: claude-free-keys"
+if compgen -G "$KEY_DIR/*-key" | grep -qv '/proxy-key$'; then
+  echo "Keys already saved. To add or change them: the launcher's API KEYS screen, or  claude-free-keys"
 elif [[ "$TEST" != 1 ]] && have_tty; then
-  echo "Make free keys (no credit card) and paste them. At least one is needed."
-  "$REPO_DIR/bin/claude-free-keys"
+  echo "Paste your free keys (no credit card). Press Enter to skip any of them:"
+  echo "you can add them later in the launcher (API KEYS), which also shows how to make each one."
+  "$REPO_DIR/bin/claude-free-keys" || warn "Keys were not saved. Add them later in the launcher (API KEYS)."
 else
-  warn "No keys yet. Run  claude-free-keys  to add your free keys."
+  echo "No keys yet. Claude Free still works with Kilo's free models; add keys later in the launcher (API KEYS)."
 fi
 
 # ---------------------------------------------------------------- 5. commands, launcher, shell
@@ -238,7 +241,8 @@ install -m 755 "$REPO_DIR"/bin/claude-launcher "$REPO_DIR"/bin/claude-launcher-g
   "$REPO_DIR"/bin/claude-free-usage "$REPO_DIR"/bin/claude-free-statusline "$REPO_DIR"/bin/claude-free-keys \
   "$REPO_DIR"/bin/claude-free-service "$REPO_DIR"/bin/claude-free-splash \
   "$REPO_DIR"/bin/claude-free-map "$REPO_DIR"/bin/claude-continue "$REPO_DIR"/bin/claude-peek \
-  "$REPO_DIR"/bin/claude-make "$REPO_DIR"/bin/claude-write "$REPO_DIR"/bin/claude-free-taskcost "$REPO_DIR"/bin/claude-free-fixpath "$BIN/"
+  "$REPO_DIR"/bin/claude-make "$REPO_DIR"/bin/claude-write "$REPO_DIR"/bin/claude-free-taskcost "$REPO_DIR"/bin/claude-free-fixpath \
+  "$REPO_DIR"/bin/claude-free-setup "$BIN/"
 # "read files cheaply" tips for Free and Offline (a marked block in their CLAUDE.md; your own text is kept)
 for D in "$KEY_DIR" "$LOCAL_DIR"; do
   "$PY" - "$REPO_DIR/config/reading-tips.md" "$D/CLAUDE.md" <<'PY'
@@ -364,104 +368,41 @@ if [[ "$TEST" != 1 ]] && command -v gnome-terminal >/dev/null && command -v gset
   echo "Done (your default terminal profile is unchanged)."
 fi
 
-# ---------------------------------------------------------------- 6. background translator service
+# ---------------------------------------------------------------- 6. translator program and background service
 if [[ "$TEST" != 1 ]]; then
-  say "Starting the translator service"
-  if [[ "$IS_MAC" == 1 ]]; then
-    mkdir -p "$HOME/Library/LaunchAgents" "$HOME/Library/Logs"
-    cat > "$HOME/Library/LaunchAgents/local.claude-free-proxy.plist" <<EOF
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0"><dict>
-  <key>Label</key><string>local.claude-free-proxy</string>
-  <key>ProgramArguments</key><array><string>$PROXY_DIR/run.sh</string></array>
-  <key>RunAtLoad</key><true/>
-  <key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>
-  <key>ThrottleInterval</key><integer>5</integer>
-  <key>StandardErrorPath</key><string>$HOME/Library/Logs/claude-free-proxy.log</string>
-</dict></plist>
-EOF
-    launchctl bootout "gui/$(id -u)/local.claude-free-proxy" 2>/dev/null || true
-    launchctl bootstrap "gui/$(id -u)" "$HOME/Library/LaunchAgents/local.claude-free-proxy.plist"
-  else
-  mkdir -p "$HOME/.config/systemd/user"
-  cat > "$HOME/.config/systemd/user/claude-free-proxy.service" <<'EOF'
-[Unit]
-Description=claude-free translator (LiteLLM, localhost:4000)
-After=network-online.target
+  say "Installing and starting the free-model translator (LiteLLM)"
+  "${SETUP[@]}" install translator --yes || true
 
-[Service]
-ExecStart=%h/.local/share/claude-free-proxy/run.sh
-Restart=on-failure
-RestartSec=5
+  # ---------------------------------------------------------------- 7. optional parts
+  say "Optional: document tools (read PDF, Word, Excel and scanned pages; make documents)"
+  case "$DOCS" in [Yy]*) WANT=y ;; [Nn]*) WANT=n ;; *) ask_yes "Install document tools (about 250 MB)?" y && WANT=y || WANT=n ;; esac
+  if [[ "$WANT" == y ]]; then "${SETUP[@]}" install docs --yes || true
+  else echo "Skipped. Add later: the launcher's SETUP screen, or  claude-free-setup install docs"; fi
 
-[Install]
-WantedBy=default.target
-EOF
-  systemctl --user daemon-reload
-  systemctl --user enable claude-free-proxy >/dev/null 2>&1
-  systemctl --user restart claude-free-proxy
-  fi
-  for _ in $(seq 1 40); do curl -s -m 2 -o /dev/null http://127.0.0.1:4000/health/liveliness && break; sleep 2; done
-  if curl -s -m 2 -o /dev/null http://127.0.0.1:4000/health/liveliness; then echo "Translator is running."
-  else warn "Translator did not start yet. Check: claude-free-service logs"; fi
-
-  # ---------------------------------------------------------------- 7. optional offline mode
   say "Optional: OFFLINE mode (Ollama, runs on your computer)"
   if [[ "$IS_MAC" == 1 ]]; then RAM_GB=$(( $(sysctl -n hw.memsize) / 1024 / 1024 / 1024 ))
   else RAM_GB=$(awk '/MemTotal/{printf "%d", $2/1024/1024}' /proc/meminfo); fi
-  echo "Your computer has ${RAM_GB} GB RAM. Offline mode needs about 4 GB free RAM and 3 GB disk."
+  echo "Your computer has ${RAM_GB} GB RAM. Offline mode needs about 4 GB free RAM and 4 GB disk."
   DEF=n; (( RAM_GB >= 8 )) && DEF=y
   case "$OFFLINE" in [Yy]*) WANT=y ;; [Nn]*) WANT=n ;; *) ask_yes "Install offline mode (claude-local)?" "$DEF" && WANT=y || WANT=n ;; esac
-  if [[ "$WANT" == y && "$IS_MAC" == 1 ]]; then
-    # macOS: Ollama from Homebrew, run at login with the same speed settings as on Linux
-    command -v ollama >/dev/null || brew install -q ollama
-    if ! curl -s -m 2 -o /dev/null http://127.0.0.1:11434; then   # not already running (e.g. the Ollama app)
-      cat > "$HOME/Library/LaunchAgents/local.ollama.plist" <<EOF
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0"><dict>
-  <key>Label</key><string>local.ollama</string>
-  <key>ProgramArguments</key><array><string>$(command -v ollama)</string><string>serve</string></array>
-  <key>EnvironmentVariables</key><dict>
-    <key>OLLAMA_FLASH_ATTENTION</key><string>1</string>
-    <key>OLLAMA_KV_CACHE_TYPE</key><string>q8_0</string>
-    <key>OLLAMA_NUM_PARALLEL</key><string>1</string>
-    <key>OLLAMA_CONTEXT_LENGTH</key><string>32768</string>
-    <key>OLLAMA_KEEP_ALIVE</key><string>30m</string>
-  </dict>
-  <key>RunAtLoad</key><true/>
-  <key>KeepAlive</key><true/>
-</dict></plist>
-EOF
-      launchctl bootout "gui/$(id -u)/local.ollama" 2>/dev/null || true
-      launchctl bootstrap "gui/$(id -u)" "$HOME/Library/LaunchAgents/local.ollama.plist"
-      for _ in $(seq 1 15); do ollama list >/dev/null 2>&1 && break; sleep 1; done
-    fi
-    ollama list | awk '{print $1}' | grep -qx "qwen3.5:2b" || ollama pull qwen3.5:2b
-    echo "Offline mode ready: claude-local.  Bigger (needs ~16 GB RAM): ollama pull gpt-oss:20b  then claude-local-big"
-  elif [[ "$WANT" == y ]]; then
-    command -v ollama >/dev/null || curl -fsSL https://ollama.com/install.sh | sh
-    if [[ -d /etc/systemd/system ]] && command -v ollama >/dev/null; then
-      sudo mkdir -p /etc/systemd/system/ollama.service.d
-      sudo cp "$REPO_DIR/config/ollama-override.conf" /etc/systemd/system/ollama.service.d/override.conf
-      sudo systemctl daemon-reload && sudo systemctl restart ollama || true
-      for _ in $(seq 1 15); do ollama list >/dev/null 2>&1 && break; sleep 1; done
-      ollama list | awk '{print $1}' | grep -qx "qwen3.5:2b" || ollama pull qwen3.5:2b
-      echo "Offline mode ready: claude-local.  Bigger (needs ~16 GB RAM): ollama pull gpt-oss:20b  then claude-local-big"
-    fi
+  if [[ "$WANT" == y ]]; then
+    "${SETUP[@]}" install offline --yes && echo "Offline mode ready: claude-local.  Bigger (needs ~24 GB RAM): claude-free-setup install offline-big"
   else
-    echo "Skipped. Run ./install.sh again any time to add it."
+    echo "Skipped. Add later: the launcher's SETUP screen, or  claude-free-setup install offline"
   fi
 fi
+
+say "What's installed"
+"${SETUP[@]}" status || true
+echo "Anything missing can be added any time: open Claude Launcher -> SETUP (or API KEYS), or run  claude-free-setup"
 
 say "Done!"
 echo "Open a NEW terminal, go to a project folder and run:   claude-free"
 if [[ "$IS_MAC" == 1 ]]; then
-  echo "Or press Cmd+Space, type  Claude Launcher  and press Enter (game-style: arrows + Enter, 1-8, F = project)."
+  echo "Or press Cmd+Space, type  Claude Launcher  and press Enter (game-style: arrows + Enter, 1-9 and 0, F = project)."
   echo "The first time it opens a Terminal window, macOS asks to allow it: click OK."
 else
-  echo "Or open the app menu and start  Claude Launcher  (game-style: arrows + Enter, 1-8, F = project)."
+  echo "Or open the app menu and start  Claude Launcher  (game-style: arrows + Enter, 1-9 and 0, F = project)."
 fi
 echo "Your normal  claude  (Pro) login is unchanged."
 if [[ "$IS_WSL" == 1 ]]; then

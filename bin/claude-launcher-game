@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Claude Launcher - game-style edition (GTK 4).
 
-Keys:  arrows = move   Enter = start (then choose the project folder)   1-8 = jump to a mode
+Keys:  arrows = move   Enter = start (then choose the project folder)   1-9, 0 = jump to a mode
        R = refresh energy   Esc = back / quit
 Same actions as the classic launcher (~/.local/bin/claude-launcher-classic).
 """
@@ -29,6 +29,10 @@ LAST_DIR_FILE = os.path.join(CONF_DIR, "last-folder")
 PROXY = "http://127.0.0.1:4000"
 PROXY_CONFIG = os.path.join(HOME, ".local/share/claude-free-proxy/config.yaml")
 USAGE_CMD = os.path.join(HOME, ".local/bin/claude-free-usage")
+SETUP_CMD = os.path.join(HOME, ".local/bin/claude-free-setup")
+KEY_DIR = os.path.join(HOME, ".claude-free")
+PROVIDERS_FILE = os.path.join(HOME, ".config/claude-free/providers.json")
+IS_WSL = "microsoft" in open("/proc/version").read().lower() if os.path.exists("/proc/version") else False
 os.makedirs(CONF_DIR, exist_ok=True)
 
 # id, key, icon, title, subtitle, badge, colour class, needs folder
@@ -42,7 +46,13 @@ MODES = [
     ("usage",  "6", "📊", "ENERGY LEFT",  "How much free usage\nis left today.",             "STATS",   "purple", False),
     ("check",  "7", "📡", "SCAN MODELS",  "Test which free models\nare online right now.",   "STATS",   "purple", False),
     ("continue", "8", "⏩", "CONTINUE",   "Pro ran out? Carry on\nwhere it stopped.",       "SAVE",    "orange", True),
+    ("keys",   "9", "🔑", "API KEYS",     "Add your free keys.\nSteps for each one.",        "KEYS",    "orange", False),
+    ("setup",  "0", "🧩", "SETUP",        "Install skipped parts:\nOffline, documents…",     "SETUP",   "grey",   False),
 ]
+# what each mode needs installed (claude-free-setup parts)
+NEEDS = {"free": ["claude", "translator"], "pro": ["claude"], "local": ["claude", "offline"], "big": ["claude", "offline-big"],
+         "chat": ["offline"], "continue": ["claude"], "direct": ["claude"]}
+PART_ICON = {"claude": "🤖", "translator": "🛰", "docs": "📄", "offline": "📴", "offline-big": "🐉", "keys": "🔑"}
 
 CSS = """
 window.game headerbar { background: #0b0a1a; color: #cfc9ff; box-shadow: none; border: none; }
@@ -116,6 +126,14 @@ button.game-btn.go { background: #1c7a49; border-color: #39ff88; }
 .state.ready { background: #39ff88; color: #0b0a1a; } .state.busy { background: #ffd166; color: #0b0a1a; }
 .state.out { background: #ff5c7a; color: #fff; } .state.wait { background: #3a3470; color: #cfc9ff; }
 .big-bar trough { min-height: 18px; border-radius: 9px; }
+button.card { box-shadow: none; }
+button.card:hover { background: rgba(40,32,90,0.95); }
+button.card:focus { border-color: #ffd166; box-shadow: 0 0 14px rgba(255,209,102,0.5); }
+.hud.warnhud { color: #ffd166; border-color: rgba(255,209,102,0.5); }
+.step { font-size: 15px; color: #e8e6ff; }
+.key-msg { font-family: "Ubuntu Mono", Menlo, monospace; font-size: 14px; }
+.key-msg.good { color: #39ff88; } .key-msg.bad { color: #ff5c7a; } .key-msg.wait { color: #ffd166; }
+entry, passwordentry { font-family: "Ubuntu Mono", Menlo, monospace; font-size: 15px; min-height: 40px; }
 .big-bar progress { min-height: 18px; border-radius: 9px; }
 .lamp { font-size: 22px; }
 .lamp.ready { color: #39ff88; text-shadow: 0 0 10px #39ff88; } .lamp.busy { color: #ffd166; text-shadow: 0 0 10px #ffd166; }
@@ -266,20 +284,71 @@ end tell'''
     subprocess.Popen(args, start_new_session=True)
 
 
+def open_external(target):
+    """Open a web page or a folder with the computer's normal app (browser / file manager)."""
+    if sys.platform == "darwin":
+        args = ["open", target]
+    elif IS_WSL:   # Windows: the Windows browser / Explorer
+        t = target if target.startswith("http") else subprocess.run(["wslpath", "-w", target], capture_output=True,
+                                                                     text=True).stdout.strip() or target
+        args = ["explorer.exe", t]
+    else:
+        args = ["xdg-open", target]
+    try:
+        subprocess.Popen(args, start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except OSError:
+        pass
+
+
+def setup_status():
+    """[{id, title, about, size, state: yes/no/partial, note}] from claude-free-setup, or [] if it can't run."""
+    try:
+        out = subprocess.run([SETUP_CMD, "status", "--json"], capture_output=True, text=True, timeout=30).stdout
+        return json.loads(out)
+    except Exception:
+        return []
+
+
+def load_providers():
+    try:
+        return json.load(open(PROVIDERS_FILE))
+    except Exception:
+        return []
+
+
+def has_key(pid):
+    try:
+        return os.path.getsize(os.path.join(KEY_DIR, f"{pid}-key")) > 0
+    except OSError:
+        return False
+
+
+def save_private(path, text):
+    os.makedirs(KEY_DIR, exist_ok=True)
+    os.chmod(KEY_DIR, 0o700)
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as f:
+        f.write(text)
+    os.chmod(path, 0o600)
+
+
 class Launcher(Gtk.ApplicationWindow):
     def __init__(self, app):
         super().__init__(application=app, title="Claude Launcher")
         self.add_css_class("game")
         self.set_icon_name("claude-launcher")
-        self.set_default_size(960, 720)
+        self.set_default_size(1110, 760)
         self.folder = last_folder()
         self.busy = False
+        self.parts = {}          # claude-free-setup status, by part id
+        self.tile_sub = {}
 
         self.stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.SLIDE_LEFT_RIGHT, transition_duration=220)
         self.set_child(self.stack)
         self.stack.add_named(self.build_menu(), "menu")
         self.stack.add_named(self.build_screen(), "screen")
         self.stack.add_named(self.build_cards(), "cards")
+        self.key_page = None
 
         keys = Gtk.EventControllerKey()
         keys.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
@@ -287,6 +356,7 @@ class Launcher(Gtk.ApplicationWindow):
         self.add_controller(keys)
 
         self.refresh_energy()
+        self.refresh_setup()
         GLib.idle_add(lambda: self.tiles["free"].grab_focus() and False)
 
     # ---------- main menu ----------
@@ -306,8 +376,12 @@ class Launcher(Gtk.ApplicationWindow):
         self.project_lbl.add_css_class("hud")
         self.server_lbl = Gtk.Label()
         self.server_lbl.add_css_class("hud")
+        self.setup_lbl = Gtk.Label(visible=False)
+        self.setup_lbl.add_css_class("hud")
+        self.setup_lbl.add_css_class("warnhud")
         hud.append(self.project_lbl)
         hud.append(self.server_lbl)
+        hud.append(self.setup_lbl)
         root.append(hud)
         self.update_hud()
 
@@ -336,8 +410,9 @@ class Launcher(Gtk.ApplicationWindow):
                 box.append(w)
             b.set_child(box)
             b.connect("clicked", lambda _b, m=mid: self.start(m))
-            grid.attach(b, i % 4, i // 4, 1, 1)
+            grid.attach(b, i % 5, i // 5, 1, 1)
             self.tiles[mid] = b
+            self.tile_sub[mid] = s
         root.append(grid)
 
         press = Gtk.Label(label="▶  ARROWS TO MOVE  ·  ENTER TO START  ·  THEN PICK YOUR FOLDER  ·  ESC QUIT  ◀")
@@ -365,6 +440,40 @@ class Launcher(Gtk.ApplicationWindow):
         up = proxy_up()
         dot = "<span foreground='#39ff88'>●</span> ONLINE" if up else "<span foreground='#ff5c7a'>●</span> SLEEPING (wakes on start)"
         self.server_lbl.set_markup(f"🛰  FREE SERVER {dot}")
+
+    def refresh_setup(self, then=None):
+        def work():
+            parts = {p["id"]: p for p in setup_status()}
+            GLib.idle_add(done, parts)
+
+        def done(parts):
+            self.parts = parts
+            missing = [p for k, p in parts.items() if k != "keys" and p["state"] != "yes"]
+            n = sum(has_key(p["id"]) for p in load_providers()) if load_providers() else 0
+            total = len(load_providers()) or 8
+            self.tile_sub["keys"].set_text(f"{n} of {total} keys added.\nSteps for each one." if n
+                                           else "No keys yet: add them\nhere, with steps.")
+            if not parts:
+                self.tile_sub["setup"].set_text("Install skipped parts:\nOffline, documents…")
+            elif missing:
+                names = ", ".join(p["title"] for p in missing[:2]) + ("…" if len(missing) > 2 else "")
+                self.tile_sub["setup"].set_text(f"{len(missing)} not installed:\n{names}")
+            else:
+                self.tile_sub["setup"].set_text("Everything installed.\nCheck or repair here.")
+            if missing:
+                self.setup_lbl.set_markup(f"🧩  <b>{len(missing)}</b> NOT INSTALLED  "
+                                          "<span background='#ffd166' foreground='#0b0a1a'><b> 0 </b></span> setup")
+            self.setup_lbl.set_visible(bool(missing))
+            if then:
+                then()
+            return False
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def missing_for(self, mode):
+        if not self.parts:          # status unknown (e.g. still loading): don't block
+            return []
+        return [self.parts[p] for p in NEEDS.get(mode, []) if p in self.parts and self.parts[p]["state"] != "yes"]
 
     def refresh_energy(self):
         self.energy_note.set_text("scanning…")
@@ -548,6 +657,7 @@ class Launcher(Gtk.ApplicationWindow):
         self.stack.set_visible_child_name("menu")
         self.update_hud()
         self.refresh_energy()
+        self.refresh_setup()
         GLib.idle_add(lambda: self.tiles[focus].grab_focus() and False)
 
     def append_screen(self, text):
@@ -559,6 +669,17 @@ class Launcher(Gtk.ApplicationWindow):
     def start(self, mode, folder_ok=False):
         if self.busy:
             return
+        if mode == "keys":
+            return self.do_keys()
+        if mode == "setup":
+            return self.do_setup()
+        if mode.startswith("key:"):
+            return self.open_key(mode[4:])
+        if mode.startswith("install:"):
+            return self.confirm_install(mode[8:])
+        missing = self.missing_for(mode)
+        if missing:
+            return self.need_parts(mode, missing)
         if mode in FOLDER_MODES and not folder_ok:
             # Always ask which project to open (the last one is pre-selected); Cancel = stay here.
             label = next((m[3].title() for m in MODES if m[0] == mode), "Claude")
@@ -571,7 +692,308 @@ class Launcher(Gtk.ApplicationWindow):
             return self.confirm_offline(mode)
         if mode == "continue":
             return self.confirm_continue()
+        if mode == "free" and self.parts and not any(has_key(p["id"]) for p in load_providers()):
+            return self.show_screen("🔑 NO KEYS YET",
+                                    "\n  Claude Free works without keys, using Kilo's free models\n"
+                                    "  (about 200 requests an hour).\n\n"
+                                    "  Each free key you add gives you more free AI per day, and\n"
+                                    "  better models. Adding one takes about 3 minutes.\n",
+                                    [("🔑 ADD KEYS", self.do_keys, True), ("▶ START ANYWAY", lambda: self.launch(mode), False),
+                                     ("◀ BACK", lambda: self.back_to_menu(mode), False)])
         self.launch(mode)
+
+    # ---------- SETUP: parts you skipped ----------
+    def need_parts(self, mode, missing):
+        label = next((m[3] for m in MODES if m[0] == mode), mode.upper())
+        text = f"\n  {label} needs something that isn't installed yet:\n\n"
+        for p in missing:
+            text += f"  {PART_ICON.get(p['id'], '◆')}  {p['title']}: {p['about']}\n      Download: {p['size']}\n\n"
+        first = missing[0]
+        self.show_screen("🧩 NOT INSTALLED YET", text,
+                         [(f"▶ INSTALL {first['title'].upper()}", lambda: self.confirm_install(first["id"]), True),
+                          ("◀ BACK", lambda: self.back_to_menu(mode if mode in self.tiles else "free"), False)])
+
+    def confirm_install(self, pid):
+        if pid == "keys":
+            return self.do_keys()
+        p = self.parts.get(pid)
+        if not p:
+            return self.do_setup()
+        text = (f"\n  {PART_ICON.get(pid, '◆')}  {p['title']}\n\n  {p['about']}\n\n"
+                f"  It downloads {p['size']}.\n\n"
+                "  A terminal window opens and shows the progress.\n"
+                "  It may ask for your computer password (to install system parts).\n"
+                "  Nothing else changes, and you can keep using the other modes.\n\n"
+                "  Install it now?\n")
+        self.show_screen("🧩 INSTALL?", text, [("▶ YES, INSTALL", lambda: self.run_install(pid), True),
+                                               ("◀ NO, BACK", self.do_setup, False)])
+
+    def run_install(self, pid):
+        title = self.parts.get(pid, {}).get("title", pid)
+        open_terminal(HOME, f"Install {title}", f"{shlex.quote(SETUP_CMD)} install {shlex.quote(pid)} --yes")
+        self.show_screen("🧩 INSTALLING…", f"\n  {title} is installing in the terminal window that just opened.\n\n"
+                         "  When it says it's ready, press  ↻ CHECK AGAIN.\n", [
+                             ("↻ CHECK AGAIN", self.do_setup, True), ("◀ MENU", lambda: self.back_to_menu("setup"), False)])
+
+    def do_setup(self):
+        self.busy = True
+        self.open_cards("🧩 SETUP", "CHECKING WHAT'S INSTALLED…", "wait", "",
+                        [("↻ REFRESH", self.do_setup), ("◀ BACK", lambda: self.back_to_menu("setup"))])
+
+        def show():
+            self.busy = False
+            parts = list(self.parts.values())
+            if not parts:
+                self.set_banner("⚠  COULD NOT CHECK", "bad", "claude-free-setup is missing: run the install line again.")
+                return
+            missing = [p for p in parts if p["id"] != "keys" and p["state"] != "yes"]
+            if missing:
+                self.set_banner(f"🧩  {len(missing)} PART{'S' if len(missing) > 1 else ''} NOT INSTALLED", "wait",
+                                "Everything else works without them. Click a part to install it (it asks first).")
+            else:
+                self.set_banner("✅  EVERYTHING IS INSTALLED", "good", "Click API KEYS to add or change your free keys.")
+            for i, p in enumerate(parts):
+                self.cards_grid.attach(self.part_card(p), i % 2, i // 2, 1, 1)
+
+        self.refresh_setup(then=show)
+
+    def part_card(self, p):
+        st = {"yes": ("ready", "INSTALLED"), "partial": ("busy", "PARTLY"), "no": ("out", "NOT INSTALLED")}[p["state"]]
+        if p["id"] == "keys":
+            st = ("ready", p["note"].upper()) if p["state"] == "yes" else ("busy", "ADD KEYS")
+        b = Gtk.Button()
+        b.add_css_class("card")
+        b.add_css_class(st[0])
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        top = Gtk.Box(spacing=10)
+        ic = Gtk.Label(label=PART_ICON.get(p["id"], "◆"))
+        ic.add_css_class("card-icon")
+        names = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, hexpand=True)
+        n = Gtk.Label(label=p["title"].upper(), xalign=0)
+        n.add_css_class("card-name")
+        r = Gtk.Label(label=p["about"], xalign=0, wrap=True, max_width_chars=40)
+        r.add_css_class("card-role")
+        names.append(n)
+        names.append(r)
+        sl = Gtk.Label(label=st[1], valign=Gtk.Align.START)
+        sl.add_css_class("state")
+        sl.add_css_class(st[0])
+        top.append(ic)
+        top.append(names)
+        top.append(sl)
+        box.append(top)
+        if p["id"] == "keys":
+            foot = p["note"] or "Click to add or change keys"
+        elif p["state"] == "yes":
+            foot = p["note"] or "Ready"
+        else:
+            foot = (p["note"] + " · " if p["note"] else "") + f"click to install ({p['size']})"
+        f = Gtk.Label(label=foot, xalign=0, wrap=True)
+        f.add_css_class("card-refill")
+        box.append(f)
+        b.set_child(box)
+        b.connect("clicked", lambda _b, pid=p["id"], ok=p["state"] == "yes": self.do_keys() if pid == "keys"
+                  else (None if ok else self.confirm_install(pid)))
+        return b
+
+    # ---------- API KEYS ----------
+    def do_keys(self):
+        provs = load_providers()
+        n = sum(has_key(p["id"]) for p in provs)
+        if not provs:
+            banner, cls, sub = "⚠  KEY LIST NOT FOUND", "bad", "Run the install line again to repair it."
+        elif n:
+            banner, cls, sub = f"🔑  {n} OF {len(provs)} KEYS ADDED", "good", \
+                "Claude Free uses the ones you have. Click a provider to add its key: the steps are inside."
+        else:
+            banner, cls, sub = "🔑  NO KEYS YET", "wait", \
+                "Claude Free still works with Kilo's free models. Each key adds more free AI: click one to start."
+        self.open_cards("🔑 API KEYS", banner, cls, sub,
+                        [("📂 OPEN KEY FOLDER", lambda: open_external(KEY_DIR)), ("◀ BACK", lambda: self.back_to_menu("keys"))])
+        for i, p in enumerate(provs):
+            self.cards_grid.attach(self.key_card(p), i % 2, i // 2, 1, 1)
+
+    def key_card(self, p):
+        saved = has_key(p["id"])
+        st = ("ready", "SAVED") if saved else (("wait", "OPTIONAL") if p.get("optional") else ("out", "NOT ADDED"))
+        b = Gtk.Button()
+        b.add_css_class("card")
+        b.add_css_class(st[0])
+        top = Gtk.Box(spacing=10)
+        ic = Gtk.Label(label=p.get("icon", "◆"))
+        ic.add_css_class("card-icon")
+        names = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, hexpand=True)
+        n = Gtk.Label(label=p["name"].upper(), xalign=0)
+        n.add_css_class("card-name")
+        r = Gtk.Label(label=p.get("role", ""), xalign=0, wrap=True, max_width_chars=38)
+        r.add_css_class("card-role")
+        names.append(n)
+        names.append(r)
+        sl = Gtk.Label(label=st[1], valign=Gtk.Align.START)
+        sl.add_css_class("state")
+        sl.add_css_class(st[0])
+        top.append(ic)
+        top.append(names)
+        top.append(sl)
+        b.set_child(top)
+        b.connect("clicked", lambda _b, pid=p["id"]: self.open_key(pid))
+        return b
+
+    def open_key(self, pid):
+        p = next((x for x in load_providers() if x["id"] == pid), None)
+        if not p:
+            return self.do_keys()
+        root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, margin_top=18, margin_bottom=16,
+                       margin_start=40, margin_end=40)
+        t = Gtk.Label(label=f"{p.get('icon', '')} {p['name'].upper()}")
+        t.add_css_class("game-title")
+        root.append(t)
+        role = Gtk.Label(label=p.get("role", ""))
+        role.add_css_class("banner-sub")
+        root.append(role)
+
+        how = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        how.add_css_class("panel")
+        ht = Gtk.Label(label="HOW TO GET YOUR FREE KEY  (no credit card)", xalign=0)
+        ht.add_css_class("panel-title")
+        how.append(ht)
+        for i, step in enumerate(p.get("steps", []), 1):
+            l = Gtk.Label(label=f"{i}.  {step}", xalign=0, wrap=True)
+            l.add_css_class("step")
+            how.append(l)
+        web = Gtk.Button(label=f"🌐 OPEN {p['url'].split('//')[-1].split('/')[0].upper()}", halign=Gtk.Align.START)
+        web.add_css_class("game-btn")
+        web.connect("clicked", lambda _b: open_external(p["url"]))
+        how.append(web)
+        root.append(how)
+
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        box.add_css_class("panel")
+        kt = Gtk.Label(label="PASTE YOUR KEY", xalign=0)
+        kt.add_css_class("panel-title")
+        box.append(kt)
+        saved = has_key(pid)
+        note = ("A key is already saved. Pasting a new one replaces it." if saved
+                else "Not added yet." + (" Optional: it works without a key." if p.get("optional") else ""))
+        nl = Gtk.Label(label=note + "  Saved only on this computer, readable by you only.", xalign=0, wrap=True)
+        nl.add_css_class("card-role")
+        box.append(nl)
+        entry = Gtk.PasswordEntry(show_peek_icon=True, hexpand=True)
+        entry.set_property("placeholder-text", "Paste the key here (Ctrl+V). It stays hidden.")
+        box.append(entry)
+        acct = None
+        if p.get("account"):
+            acct = Gtk.Entry(hexpand=True, placeholder_text="Cloudflare Account ID (32 letters and numbers)")
+            try:
+                acct.set_text(open(os.path.join(KEY_DIR, f"{pid}-account")).read().strip())
+            except OSError:
+                pass
+            box.append(acct)
+        msg = Gtk.Label(label="", xalign=0, wrap=True)
+        msg.add_css_class("key-msg")
+        box.append(msg)
+        root.append(box)
+
+        btns = Gtk.Box(spacing=12, halign=Gtk.Align.CENTER)
+        save = Gtk.Button(label="💾 SAVE & TEST")
+        save.add_css_class("game-btn")
+        save.add_css_class("go")
+        save.connect("clicked", lambda _b: self.save_key(p, entry, acct, msg, save))
+        entry.connect("activate", lambda _e: self.save_key(p, entry, acct, msg, save))
+        folder = Gtk.Button(label="📂 OPEN KEY FOLDER")
+        folder.add_css_class("game-btn")
+        folder.connect("clicked", lambda _b: open_external(KEY_DIR))
+        back = Gtk.Button(label="◀ ALL KEYS")
+        back.add_css_class("game-btn")
+        back.connect("clicked", lambda _b: self.do_keys())
+        for w in (save, folder, back):
+            btns.append(w)
+        root.append(btns)
+
+        if self.key_page:
+            self.stack.remove(self.key_page)
+        self.key_page = root
+        self.stack.add_named(root, "key")
+        self.stack.set_visible_child_name("key")
+        GLib.idle_add(lambda: entry.grab_focus() and False)
+
+    def save_key(self, p, entry, acct, msg, save_btn):
+        def say(text, cls):
+            for c in ("good", "bad", "wait"):
+                msg.remove_css_class(c)
+            msg.add_css_class(cls)
+            msg.set_text(text)
+            return False
+
+        key = re.sub(r"\s+", "", entry.get_text())
+        acc = re.sub(r"\s+", "", acct.get_text()) if acct else ""
+        if not key and not (acct and acc and has_key(p["id"])):
+            return say("Paste the key first.", "bad")
+        if key and len(key) < 12:
+            return say("That looks too short for a key. Copy the whole key and paste again.", "bad")
+        if key and p["id"] != "nova" and re.fullmatch(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", key):
+            return say("This looks like an Amazon Nova key. Open AMAZON NOVA in the key list to save it there.", "bad")
+        if acct and acc and not re.fullmatch(r"[0-9a-fA-F]{32}", acc):
+            return say("The Account ID should be 32 letters and numbers (on the Workers AI page).", "bad")
+        if acct and not acc:
+            return say("Cloudflare also needs your Account ID (the second box).", "bad")
+        warn = ""
+        if key and p.get("prefix") and not key.startswith(p["prefix"]):
+            warn = f"  (Note: {p['name']} keys usually start with {p['prefix']}.)"
+        try:
+            if key:
+                save_private(os.path.join(KEY_DIR, f"{p['id']}-key"), key)
+            if acct:
+                save_private(os.path.join(KEY_DIR, f"{p['id']}-account"), acc)
+        except OSError as e:
+            return say(f"Could not save: {e}", "bad")
+        entry.set_text("")
+        key = None
+        save_btn.set_sensitive(False)
+        say("💾 Saved. Restarting the translator and testing the key…" + warn, "wait")
+
+        def work():
+            try:
+                test()
+            finally:
+                GLib.idle_add(lambda: save_btn.set_sensitive(True) or False)
+
+        def test():
+            svc = os.path.join(HOME, ".local/bin/claude-free-service")
+            try:
+                if subprocess.run([svc, "enabled"]).returncode != 0:
+                    GLib.idle_add(say, "💾 Saved. The translator isn't installed yet (SETUP), so the key can't be tested now." + warn, "wait")
+                    return
+                subprocess.run([svc, "restart"], timeout=60)
+            except Exception:
+                pass
+            for _ in range(45):
+                if proxy_up():
+                    break
+                time.sleep(2)
+            else:
+                GLib.idle_add(say, "💾 Saved, but the translator didn't start. Check:  claude-free-service logs", "bad")
+                return
+            try:
+                pkey = open(os.path.join(KEY_DIR, "proxy-key")).read().strip()
+                body = json.dumps({"model": p["test"], "max_tokens": 50, "disable_fallbacks": True,
+                                   "messages": [{"role": "user", "content": "Reply with exactly: ok"}]}).encode()
+                req = urllib.request.Request(PROXY + "/v1/messages", body, {
+                    "content-type": "application/json", "x-api-key": pkey, "anthropic-version": "2023-06-01"})
+                urllib.request.urlopen(req, timeout=60).read()
+                GLib.idle_add(say, f"✅ Saved and working. Claude Free now uses {p['name']}.", "good")
+            except urllib.error.HTTPError as e:
+                text = e.read().decode(errors="replace")
+                if e.code in (401, 403) or re.search(r"invalid.{0,20}key|unauthori|authentication", text, re.I):
+                    GLib.idle_add(say, f"❌ Saved, but {p['name']} says the key is not valid. Copy it again and paste it here.", "bad")
+                elif e.code == 429 or re.search(r"limit|quota|rate", text, re.I):
+                    GLib.idle_add(say, "✅ Saved. The key works, but this provider's free limit is used up right now.", "good")
+                else:
+                    GLib.idle_add(say, f"💾 Saved, but the test failed (error {e.code}). The provider may be busy: try SCAN MODELS later.", "wait")
+            except Exception:
+                GLib.idle_add(say, "💾 Saved, but the test got no answer in time. Try SCAN MODELS later.", "wait")
+
+        threading.Thread(target=work, daemon=True).start()
 
     def launch(self, mode):
         cmds = {"free": ("Claude Free", "claude-free"), "pro": ("Claude Pro", "claude"),
@@ -778,6 +1200,8 @@ class Launcher(Gtk.ApplicationWindow):
         if name == "Escape":
             if on_menu:
                 self.close()
+            elif self.stack.get_visible_child_name() == "key":
+                self.do_keys()
             elif not self.busy:
                 self.back_to_menu()
             return True

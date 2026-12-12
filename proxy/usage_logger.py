@@ -209,8 +209,18 @@ def _mark_ok(group):
     _busy_until.pop(group, None)
 
 
+# providers you have no key for are never chosen (Kilo's free models work without one)
+_KEY_ENV = {"munito": "MUNITO_API_KEY", "gemini": "GEMINI_API_KEY", "zai": "ZAI_API_KEY", "openrouter": "OPENROUTER_API_KEY",
+            "groq": "GROQ_API_KEY", "cloudflare": "CLOUDFLARE_API_KEY", "nova": "NOVA_API_KEY"}
+_NO_KEY = {p for p, env in _KEY_ENV.items() if not os.environ.get(env, "").strip()}
+if not os.environ.get("CF_AI_BASE", "").rstrip("/").split("/accounts/")[-1].split("/")[0]:
+    _NO_KEY.add("cloudflare")
+
+
 def _available(name, used_up):
     base = name.replace("-quick", "")
+    if PROVIDER.get(name) in _NO_KEY:
+        return False
     if _busy_until.get(name, 0) > time.time():
         return False
     return name not in used_up and base not in used_up and PROVIDER.get(name) not in used_up
@@ -307,7 +317,12 @@ def _choose(data, job=None):
     for name in names:
         if _available(name, used_up):
             return name
-    return names[0]   # everything used up: try the best one anyway (it will say so)
+    if job != "main":   # none of this job's models can be used (e.g. no keys for them): any main model will do
+        for name in _ranked("main"):
+            if _available(name, used_up):
+                return name
+    keyed = [n for n in names if PROVIDER.get(n) not in _NO_KEY]
+    return (keyed or names)[0]   # everything used up: try the best one anyway (it will say so)
 
 
 # ---------------- token saving ----------------

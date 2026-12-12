@@ -2,7 +2,7 @@
 # Starts the claude-free translator. Keys are read from private files at start-up.
 K=$HOME/.claude-free
 export LITELLM_MASTER_KEY="$(cat $K/proxy-key)"
-export OPENROUTER_API_KEY="$(cat $K/openrouter-key)"
+export OPENROUTER_API_KEY="$(cat $K/openrouter-key 2>/dev/null)"
 export GEMINI_API_KEY="$(cat $K/gemini-key 2>/dev/null)"
 export GROQ_API_KEY="$(cat $K/groq-key 2>/dev/null)"
 export ZAI_API_KEY="$(cat $K/zai-key 2>/dev/null)"
