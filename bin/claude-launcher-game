@@ -39,6 +39,10 @@ APP_NAME = "TokenQuest"
 CREATOR, CREATOR_URL = "iamnippon", "https://github.com/iamnippon"
 PROJECT_URL = "https://github.com/iamnippon/tokenquest"
 IS_WSL = "microsoft" in open("/proc/version").read().lower() if os.path.exists("/proc/version") else False
+# Windows shuts Ubuntu (WSL) down a few seconds after its last Windows-side program ends, and a terminal window
+# opened from here does not count. So on Windows the launcher hides itself and stays running until that terminal
+# is closed; if it quit, the terminal would close by itself seconds later.
+STAY_WITH_TERMINAL = IS_WSL or os.environ.get("CLAUDE_LAUNCHER_STAY") == "1"
 os.makedirs(CONF_DIR, exist_ok=True)
 
 # id, key, icon, title, subtitle, badge, colour class, needs folder
@@ -312,13 +316,14 @@ end tell'''
         args = ["osascript", "-e", osa]
     elif shutil.which("gnome-terminal"):
         args = ["gnome-terminal", "--profile=Claude Game", f"--title=🎮 {title}", f"--working-directory={folder}",
-                "--maximize" if size == "max" else "--geometry=140x42", "--", "bash", "-ic", full]
+                "--maximize" if size == "max" else "--geometry=140x42"] + (["--wait"] if STAY_WITH_TERMINAL else []) + \
+               ["--", "bash", "-ic", full]
     elif shutil.which("wt.exe"):   # Windows (WSL) without gnome-terminal: use Windows Terminal
         args = ["wt.exe"] + (["--maximized"] if size == "max" else ["--size", "140,42"]) + ["--title", title, "wsl.exe", "-d", os.environ.get("WSL_DISTRO_NAME", "Ubuntu"),
                 "--cd", folder, "bash", "-ic", full]
     else:
         args = ["x-terminal-emulator", "-e", "bash", "-ic", f"cd {shlex.quote(folder)}; {full}"]
-    subprocess.Popen(args, start_new_session=True)
+    return subprocess.Popen(args, start_new_session=True)
 
 
 def open_external(target):
@@ -1259,11 +1264,24 @@ class Launcher(Gtk.ApplicationWindow):
                          "echo 'Type your question. Type /bye to quit.'; ollama run qwen3.5:2b --think=false")}
         title, cmd = cmds[mode]
         folder = HOME if mode == "chat" else self.folder
-        open_terminal(folder, title, cmd)
+        term = open_terminal(folder, title, cmd)
         name = os.path.basename(folder.rstrip("/")) or folder
         self.show_screen("▶ LOADING…", f"\n\n   {title.upper()}\n\n   Project: {name}\n\n   A terminal window is opening.\n"
                          "   This launcher will close by itself.", [])
-        GLib.timeout_add(1400, lambda: self.close() or False)
+        if STAY_WITH_TERMINAL and term.args[0] == "gnome-terminal":
+            def hide():
+                self.set_visible(False)      # out of sight, but still running, so Windows keeps Ubuntu on
+                GLib.timeout_add_seconds(2, wait_for_terminal)
+                return False
+
+            def wait_for_terminal():
+                if term.poll() is None:      # gnome-terminal --wait ends when its window is closed
+                    return True
+                self.close()
+                return False
+            GLib.timeout_add(1400, hide)
+        else:
+            GLib.timeout_add(1400, lambda: self.close() or False)
 
     def confirm_offline(self, mode):
         need = 15 if mode == "big" else 4
@@ -1492,12 +1510,16 @@ class App(Gtk.Application):
         super().__init__(application_id="local.claude.launcher", flags=flags)
 
     def do_activate(self):
-        win = self.get_active_window()
+        # a hidden window is one waiting for its terminal (Windows): opening TokenQuest again gets a fresh menu
+        shown = [w for w in self.get_windows() if w.get_visible()]
+        win = shown[0] if shown else None
         if not win:
-            css = Gtk.CssProvider()
-            css.load_from_string(CSS)
-            Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), css,
-                                                      Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+            if not getattr(self, "css_done", False):
+                css = Gtk.CssProvider()
+                css.load_from_string(CSS)
+                Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), css,
+                                                          Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+                self.css_done = True
             win = Launcher(self)
         win.present()
         if len(sys.argv) > 2 and sys.argv[1] == "--snapshot":   # testing: save a picture of the window, then quit

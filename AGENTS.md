@@ -103,6 +103,10 @@ Explain things simply: the user may not be technical.
   Edit|Write|MultiEdit; syntax check only, exit 2 + stderr on error, silent otherwise; never runs project code), and
   `_add_fix_hints` in usage_logger.py (first failure of each kind gets one `[Claude Free tip: …]`; runs last, after
   dedupe; deterministic). The full ECC pack is not installed: its rules alone are ~5K tokens per request.
+- Windows (WSL) shuts Ubuntu down seconds after the last Windows-side program (wslg.exe/wsl.exe) ends; WSLg
+  windows don't count. So on WSL the launcher opens gnome-terminal with --wait, hides itself and stays running
+  until that terminal closes (STAY_WITH_TERMINAL; CLAUDE_LAUNCHER_STAY=1 forces it for tests). If it quit at once,
+  the Claude terminal would close by itself a few seconds later. Opening TokenQuest again shows a new window.
 - claude-free-usage prints NOKEY (not YES) for a provider whose key file is missing (Cloudflare also needs
   cloudflare-account); Kilo needs no key. The launcher shows NOKEY as an empty grey bar / "NO KEY" card, sorted last.
 - Token saving in usage_logger.py runs in this order for auto requests: `_filter_outputs` (command-aware
