@@ -22,7 +22,13 @@ elif ! command -v git >/dev/null; then
   sudo apt-get update -qq && sudo apt-get install -y git
 fi
 if [[ -d "$DEST/.git" ]]; then
-  echo "Updating $DEST ..."; git -C "$DEST" remote set-url origin "$REPO" 2>/dev/null; git -C "$DEST" pull --ff-only
+  echo "Updating $DEST ..."; git -C "$DEST" remote set-url origin "$REPO" 2>/dev/null
+  if ! git -C "$DEST" pull --ff-only; then
+    # never keep running the old version: save any local edits (git stash list shows them), then take the newest
+    echo "The normal update did not work; saving local changes with git stash and getting the newest version ..."
+    git -C "$DEST" stash push -u -m "before TokenQuest update" >/dev/null 2>&1 || true
+    git -C "$DEST" fetch --depth 1 origin main && git -C "$DEST" reset --hard FETCH_HEAD
+  fi
 else
   echo "Downloading to $DEST ..."; git clone --depth 1 "$REPO" "$DEST"
 fi

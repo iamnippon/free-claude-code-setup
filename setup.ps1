@@ -24,6 +24,9 @@ function Install-FreeClaude {
     $Programs = [Environment]::GetFolderPath('Programs')
     $Links   = @((Join-Path $Desktop 'TokenQuest.lnk'), (Join-Path $Programs 'TokenQuest.lnk'))
     $OldLinks = @((Join-Path $Desktop 'Claude Launcher.lnk'), (Join-Path $Programs 'Claude Launcher.lnk'))   # names before v3.0
+    # Windows (WSLg) also copies Linux apps into the Start menu by itself, e.g. Programs\Ubuntu\Claude Launcher (Ubuntu).lnk
+    $OldLinks += @(Get-ChildItem -LiteralPath $Programs -Recurse -Depth 1 -Filter 'Claude Launcher*.lnk' -ErrorAction SilentlyContinue |
+                   ForEach-Object { $_.FullName })
 
     function Say($t)  { Write-Host ''; Write-Host "==> $t" -ForegroundColor Cyan }
     function Warn($t) { Write-Host "!! $t" -ForegroundColor Yellow }
@@ -226,6 +229,12 @@ wsl.exe -d {DISTRO} --cd "%D%" -e /bin/bash -ic "{CMD} \"$@\"" {CMD} %*
         $s.Save()
     }
     Ok 'Shortcut added: double-click "TokenQuest" on your Desktop (or find it in the Start menu).'
+
+    if (-not $Test) {
+        $ver = (& wsl.exe -d $Distro --cd '~' -e cat .config/claude-free/version 2>$null | Select-Object -First 1)
+        if ($ver) { Ok "TokenQuest version $($ver.Trim()) is installed." }
+        Write-Host 'If TokenQuest was open during the update, close it and open it again to see the new version.'
+    }
 
     Say 'Done!'
     Write-Host 'Open a NEW CMD or PowerShell window (the old ones don''t know the new commands yet), go to any folder and type:'
