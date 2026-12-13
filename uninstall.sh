@@ -6,7 +6,7 @@ set -uo pipefail
 "$HOME/.local/bin/claude-free-service" stop 2>/dev/null
 if [[ "$(uname)" == Darwin ]]; then
   rm -f ~/Library/LaunchAgents/local.claude-free-proxy.plist
-  rm -rf ~/Applications/"Claude Launcher.app"
+  rm -rf ~/Applications/"TokenQuest.app" ~/Applications/"Claude Launcher.app"
   # the Ollama login item added by the installer (Ollama and its models stay)
   launchctl bootout "gui/$(id -u)/local.ollama" 2>/dev/null; rm -f ~/Library/LaunchAgents/local.ollama.plist
 else
@@ -15,7 +15,7 @@ else
   systemctl --user daemon-reload
 fi
 rm -rf ~/.local/share/claude-free-proxy ~/.local/share/claude-free-tools ~/.config/claude-free ~/.cache/claude-search ~/.claude-free/maps
-rm -f ~/.local/bin/claude-launcher ~/.local/bin/claude-launcher-game ~/.local/bin/claude-launcher-classic \
+rm -f ~/.local/bin/tokenquest ~/.local/bin/claude-launcher ~/.local/bin/claude-launcher-game ~/.local/bin/claude-launcher-classic \
       ~/.local/bin/claude-free-usage ~/.local/bin/claude-free-statusline ~/.local/bin/claude-free-keys \
       ~/.local/bin/claude-free-service ~/.local/bin/claude-free-splash \
       ~/.local/bin/claude-free-map ~/.local/bin/claude-continue ~/.local/bin/claude-peek ~/.local/bin/claude-make ~/.local/bin/claude-write ~/.local/bin/claude-free-taskcost ~/.local/bin/claude-free-fixpath ~/.local/bin/claude-free-check ~/.local/bin/claude-free-setup ~/.local/bin/claude-search \

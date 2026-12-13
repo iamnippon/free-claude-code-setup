@@ -75,6 +75,8 @@ jobs:
                {'role': 'user', 'content': [{'type': 'tool_result', 'tool_use_id': 't', 'is_error': True, 'content': 'Traceback (most recent call last):\nModuleNotFoundError: x'}]}]
           u._add_fix_hints(m); assert 'Claude Free tip' in m[1]['content'][0]['content']; print('error hint ok')"
           test -f ~/.claude-free/commands/tdd.md
+          test -L ~/.local/bin/tokenquest && test -f ~/.config/claude-free/guide.json && test -f ~/.config/claude-free/version
+          cd "$GITHUB_WORKSPACE" && cp docs/GUIDE.md /tmp/GUIDE.md && python3 scripts/make-guide-md.py && diff /tmp/GUIDE.md docs/GUIDE.md && echo "guide ok"
           d=$(mktemp -d); printf 'def f(:\n' > $d/bad.py; printf 'x = 1\n' > $d/ok.py
           rc=0; echo "{\"tool_input\":{\"file_path\":\"$d/bad.py\"}}" | ~/.local/bin/claude-free-check 2>/dev/null || rc=$?; test "$rc" -eq 2
           echo "{\"tool_input\":{\"file_path\":\"$d/ok.py\"}}" | ~/.local/bin/claude-free-check
@@ -152,8 +154,8 @@ jobs:
       - name: macOS app bundle
         if: runner.os == 'macOS'
         run: |
-          ls -la ~/Applications/"Claude Launcher.app"/Contents/MacOS ~/Applications/"Claude Launcher.app"/Contents/Resources
-          plutil -lint ~/Applications/"Claude Launcher.app"/Contents/Info.plist ~/Library/LaunchAgents/local.claude-free-proxy.plist
+          ls -la ~/Applications/"TokenQuest.app"/Contents/MacOS ~/Applications/"TokenQuest.app"/Contents/Resources
+          plutil -lint ~/Applications/"TokenQuest.app"/Contents/Info.plist ~/Library/LaunchAgents/local.claude-free-proxy.plist
 
       - name: Uninstall removes everything
         run: |
@@ -175,16 +177,19 @@ jobs:
           FCC_TEST: '1'
         run: |
           $ErrorActionPreference = 'Stop'
+          $old = Join-Path ([Environment]::GetFolderPath('Desktop')) 'Claude Launcher.lnk'   # name before v3.0
+          $o = (New-Object -ComObject WScript.Shell).CreateShortcut($old); $o.TargetPath = "$env:SystemRoot\System32\wsl.exe"; $o.Save()
           powershell -NoProfile -ExecutionPolicy Bypass -File setup.ps1
+          if (Test-Path $old) { throw 'old Claude Launcher shortcut was not removed' }
           $b = Join-Path $env:LOCALAPPDATA 'FreeClaudeCode\bin'
-          foreach ($c in 'claude-free','claude-local','claude-launcher','claude-pro','claude-search','claude-free-keys') {
+          foreach ($c in 'claude-free','claude-local','claude-launcher','tokenquest','claude-pro','claude-search','claude-free-keys') {
             if (-not (Test-Path "$b\$c.cmd")) { throw "missing $c.cmd" }
           }
           Get-Content "$b\claude-free.cmd"
           if ((Get-Content -Raw "$b\claude-free.cmd") -notmatch 'wsl\.exe -d Ubuntu --cd "%D%" -e /bin/bash -ic "claude-free \\"\$@\\"" claude-free %\*') { throw 'unexpected command line' }
           if (-not (([Environment]::GetEnvironmentVariable('Path','User') -split ';') -contains $b)) { throw 'bin folder not on PATH' }
           $sh = New-Object -ComObject WScript.Shell
-          foreach ($l in (Join-Path ([Environment]::GetFolderPath('Desktop')) 'Claude Launcher.lnk'), (Join-Path ([Environment]::GetFolderPath('Programs')) 'Claude Launcher.lnk')) {
+          foreach ($l in (Join-Path ([Environment]::GetFolderPath('Desktop')) 'TokenQuest.lnk'), (Join-Path ([Environment]::GetFolderPath('Programs')) 'TokenQuest.lnk')) {
             if (-not (Test-Path $l)) { throw "no shortcut $l" }
             $s = $sh.CreateShortcut($l); "$l -> $($s.TargetPath) $($s.Arguments) | $($s.IconLocation)"
             if ($s.Arguments -notmatch 'claude-launcher') { throw 'shortcut does not start the launcher' }
@@ -201,5 +206,5 @@ jobs:
           $b = Join-Path $env:LOCALAPPDATA 'FreeClaudeCode\bin'
           if (Test-Path $b) { throw 'bin folder not removed' }
           if (([Environment]::GetEnvironmentVariable('Path','User') -split ';') -contains $b) { throw 'PATH entry not removed' }
-          if (Test-Path (Join-Path ([Environment]::GetFolderPath('Desktop')) 'Claude Launcher.lnk')) { throw 'shortcut not removed' }
+          if (Test-Path (Join-Path ([Environment]::GetFolderPath('Desktop')) 'TokenQuest.lnk')) { throw 'shortcut not removed' }
           'removed cleanly'

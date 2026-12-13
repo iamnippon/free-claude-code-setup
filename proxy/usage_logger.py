@@ -154,7 +154,7 @@ PROVIDER = {"gemini-lite": "gemini", "vision-gemini": "gemini", "gemma": "gemini
             "kilo-nemotron": "kilo", "kilo-muse": "kilo", "kilo-auto": "kilo",
             "nova-lite": "nova", "nova-pro": "nova"}
 NO_PAID_KEY = ("/sudo needs an abliteration.ai key, and none is saved yet. Nothing was sent or charged. "
-               "abliteration.ai is a PAID service. To add a key: open the Claude Launcher -> API KEYS -> abliteration.ai (PAID), "
+               "abliteration.ai is a PAID service. To add a key: open TokenQuest -> API KEYS -> abliteration.ai (PAID), "
                "or run claude-free-keys in a terminal. Without /sudo, Claude Free keeps using the free models.")
 PAID_KEY_NOT_LOADED = ("/sudo: your abliteration.ai key was saved after the translator started, so it isn't loaded yet. "
                        "Nothing was sent or charged. Run: claude-free-service restart  (then try /sudo again). "

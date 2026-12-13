@@ -1,6 +1,6 @@
-# Free Claude Code: almost 1 billion free AI tokens a month, no credit card 🎮
+# TokenQuest: free AI coding for Claude Code. Almost 1 billion free tokens a month, no credit card 🎮
 
-Use **Claude Code** (the AI coding assistant) with **8 free AI providers**, or completely **offline**, from a game-style launcher. **No credit card, no paid plan.** Your **Claude Pro** login stays separate, so you save Pro for the hard work.
+**TokenQuest** lets you use **Claude Code** (the AI coding assistant) with **8 free AI providers**, or completely **offline**, from a game-style launcher. **No credit card, no paid plan.** Your **Claude Pro** login stays separate, so you save Pro for the hard work.
 
 | | |
 |---|---|
@@ -22,11 +22,28 @@ Use **Claude Code** (the AI coding assistant) with **8 free AI providers**, or c
 1. **Get your free keys first:** make free accounts and copy their API keys into a private note ([step-by-step for all 8](#2-get-your-free-keys-do-this-before-you-install-15-minutes)). At least one; ⭐ [Munito](https://munito.ai) and ⭐ [Google Gemini](https://aistudio.google.com/apikey) give the most.
 2. **Install:** open a Terminal and run this, then paste each key when it asks for that provider:
    ```bash
-   curl -fsSL https://raw.githubusercontent.com/iamnippon/free-claude-code-setup/main/setup.sh | bash
+   curl -fsSL https://raw.githubusercontent.com/iamnippon/tokenquest/main/setup.sh | bash
    ```
-3. **Use it:** open **Claude Launcher**, or type `claude-free` in your project folder.
+3. **Use it:** open **TokenQuest**, or type `claude-free` in your project folder. New to this? Click **📖 HOW TO USE** in the app, or read the [guide](docs/GUIDE.md).
 
 Step-by-step help: [Get your keys](#2-get-your-free-keys-do-this-before-you-install-15-minutes) · [Will it work on my computer?](#3-will-it-work-on-my-computer) · [Install in detail](#4-install-about-10-minutes) · [How to use it](#5-how-to-use-it)
+
+## 📖 How to use: step-by-step guides
+
+New to AI coding? The app has a **📖 HOW TO USE** button (or press **H**) with a guide for each common task: what it can do, the steps, examples you can copy with one click, and tips. The same guides are in **[docs/GUIDE.md](docs/GUIDE.md)**:
+
+| I want to… | Guide |
+|---|---|
+| Understand how it works | [🚀 First steps](docs/GUIDE.md#first-steps-how-it-works) |
+| Build a website (portfolio, landing page, web app) | [🌐 Build a website](docs/GUIDE.md#build-a-website) |
+| Make a PDF, Word, PowerPoint or Excel file | [📄 Create documents](docs/GUIDE.md#create-documents) |
+| Summarise or check PDFs, scans, pictures | [🔍 Check and understand files](docs/GUIDE.md#check-and-understand-files) |
+| Fix an error or a bug | [🐞 Fix an error or a bug](docs/GUIDE.md#fix-an-error-or-a-bug) |
+| Build an app or a final-year project | [🧪 Build an app or program](docs/GUIDE.md#build-an-app-or-program) |
+| Learn and revise (students) | [📚 Study and learn](docs/GUIDE.md#study-and-learn) |
+| Get answers from the internet with sources | [🔎 Research with sources](docs/GUIDE.md#research-with-sources) |
+| Make the free limits last | [🪙 Save tokens](docs/GUIDE.md#save-tokens-and-stay-within-limits) |
+| Know what's private | [🔒 Privacy](docs/GUIDE.md#privacy-which-mode-for-what) |
 
 > Unofficial community setup, not made by or affiliated with Anthropic.
 
@@ -150,7 +167,7 @@ Click a provider to open its steps. Button names can change a little over time; 
 3. Copy the key (it looks like `1234abcd-…-…-…-…`) into your note.
 </details>
 
-Got your keys? Now [check your computer](#3-will-it-work-on-my-computer) and [install](#4-install-about-10-minutes). Forgot one or want to add more later? Open **Claude Launcher → 🔑 API KEYS**: it lists every provider, shows which keys you have, has these same steps for each one, and a box to paste the key (or run `claude-free-keys`).
+Got your keys? Now [check your computer](#3-will-it-work-on-my-computer) and [install](#4-install-about-10-minutes). Forgot one or want to add more later? Open **TokenQuest → 🔑 API KEYS**: it lists every provider, shows which keys you have, has these same steps for each one, and a box to paste the key (or run `claude-free-keys`).
 
 ---
 
@@ -195,7 +212,7 @@ Runs **directly on macOS**, no extra system needed.
 - A window may ask to install Apple's **Command Line Tools**: click **Install** and wait. The installer continues by itself.
 - If you don't have **Homebrew** (the usual Mac package manager), it installs it. Type your Mac password and press <kbd>Return</kbd> when asked.
 
-**Using it on a Mac:** press <kbd>Cmd</kbd>+<kbd>Space</kbd>, type **Claude Launcher**, press Enter. The first time it opens a Terminal window, macOS asks *"Claude Launcher wants to control Terminal"*: click **OK**.
+**Using it on a Mac:** press <kbd>Cmd</kbd>+<kbd>Space</kbd>, type **TokenQuest**, press Enter. The first time it opens a Terminal window, macOS asks *"TokenQuest wants to control Terminal"*: click **OK**.
 
 Good to know:
 - **Offline mode is fast on Apple Silicon:** replies take seconds, not minutes.
@@ -222,7 +239,7 @@ Not supported: Windows 7, 8 and 8.1, 32-bit Windows, and computers where your sc
 Press <kbd>Win</kbd>+<kbd>R</kbd>, type `cmd`, press Enter, then paste this line and press Enter:
 
 ```bat
-powershell -ExecutionPolicy Bypass -c "irm https://raw.githubusercontent.com/iamnippon/free-claude-code-setup/main/setup.ps1 | iex"
+powershell -ExecutionPolicy Bypass -c "irm https://raw.githubusercontent.com/iamnippon/tokenquest/main/setup.ps1 | iex"
 ```
 
 > ⚠️ **Don't use the Linux line (`curl … | bash`) in CMD.** In CMD, `bash` means WSL, which fails with *"Windows Subsystem for Linux has no installed distributions"* until Ubuntu is installed. The Windows line above does that for you.
@@ -232,9 +249,9 @@ It does everything by itself:
 2. **Asks you to choose an Ubuntu user name and password** (only for Ubuntu; nothing shows while you type the password), and switches on what WSL needs.
 3. **Runs the normal installer inside Ubuntu**: it asks for that Ubuntu password and your free keys (Enter skips any; you can add them later in the launcher).
 4. **Adds the commands to Windows:** `claude-free`, `claude-local`, `claude-launcher`, `claude-search`, `claude-free-keys` and more work in **any CMD or PowerShell window, in any folder**. (`claude-pro` starts Claude Pro inside Ubuntu.)
-5. **Puts a "Claude Launcher" shortcut on your Desktop** and in the Start menu. Double-click it to open the game launcher.
+5. **Puts a "TokenQuest" shortcut on your Desktop** and in the Start menu. Double-click it to open the game launcher.
 
-**Using it on Windows:** double-click **Claude Launcher** on the Desktop, or open a **new** CMD or PowerShell window, go to your project folder and type `claude-free`. Projects inside Ubuntu (in File Explorer under **Linux → Ubuntu → home**) are much faster than folders on `C:`. Run the same install line again any time to update. To remove the Windows commands and shortcut: in CMD run `set FCC_REMOVE=1` and then the install line.
+**Using it on Windows:** double-click **TokenQuest** on the Desktop, or open a **new** CMD or PowerShell window, go to your project folder and type `claude-free`. Projects inside Ubuntu (in File Explorer under **Linux → Ubuntu → home**) are much faster than folders on `C:`. Run the same install line again any time to update. To remove the Windows commands and shortcut: in CMD run `set FCC_REMOVE=1` and then the install line.
 
 **If the shortcut shows a "Windows Subsystem for Linux" help box** (installs before this fix): run the install line again, or paste this one line into PowerShell:
 ```powershell
@@ -252,7 +269,7 @@ $sh=New-Object -ComObject WScript.Shell; foreach($l in "$([Environment]::GetFold
 **Step 2.** Copy this line, paste it with <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd>, and press <kbd>Enter</kbd>:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/iamnippon/free-claude-code-setup/main/setup.sh | bash
+curl -fsSL https://raw.githubusercontent.com/iamnippon/tokenquest/main/setup.sh | bash
 ```
 
 **Step 3.** Answer the questions:
@@ -273,7 +290,7 @@ curl -fsSL https://raw.githubusercontent.com/iamnippon/free-claude-code-setup/ma
   **Read the provider name on each question** before pasting. Paste the key, press <kbd>Enter</kbd>; nothing shows while you paste, that's normal, and it says `saved`. For a provider you don't have, just press <kbd>Enter</kbd> to skip. (An Amazon Nova key pasted at the wrong question is saved as Nova anyway.)
 - **Document tools?** Answer **Y** to read PDFs, Word, Excel and scanned pages and to make documents (about 250 MB).
 - **Offline mode?** Answer **Y** if you have 8 GB RAM or more.
-- **Skip anything you like.** The install finishes either way and ends with a list of what's installed. Add a skipped part later from **Claude Launcher → 🧩 SETUP** (it asks before downloading), or with `claude-free-setup`. Missing keys can be added in **🔑 API KEYS**.
+- **Skip anything you like.** The install finishes either way and ends with a list of what's installed. Add a skipped part later from **TokenQuest → 🧩 SETUP** (it asks before downloading), or with `claude-free-setup`. Missing keys can be added in **🔑 API KEYS**.
 
 **Step 4.** When it says **Done!**, close the Terminal. ✅
 
@@ -285,7 +302,7 @@ Already on version 1? Run the same line again. Your keys are kept; then run `cla
 
 ### The launcher
 
-Press the <kbd>Super</kbd> (Windows-logo) key, type **Claude Launcher**, and open it. Look for the robot icon.
+Press the <kbd>Super</kbd> (Windows-logo) key, type **TokenQuest**, and open it. Look for the robot icon.
 
 | Key | What it does |
 |---|---|
@@ -422,7 +439,7 @@ Every step Claude takes re-sends its instructions and tool list before your actu
 Copy this message into **ChatGPT, Claude, Gemini or any AI chat**:
 
 > Help me install and set up this free Claude Code setup on my Linux computer, step by step.
-> Follow the guide at https://github.com/iamnippon/free-claude-code-setup/blob/main/AGENTS.md
+> Follow the guide at https://github.com/iamnippon/tokenquest/blob/main/AGENTS.md
 > Give me one command at a time and tell me what to look for in the output.
 
 AI coding tools such as Claude Code, Codex, Cursor and Gemini CLI read [`AGENTS.md`](AGENTS.md) automatically when you open this folder.
@@ -442,8 +459,8 @@ AI coding tools such as Claude Code, Codex, Cursor and Gemini CLI read [`AGENTS.
 | Offline: "issue with the selected model" | Run `ollama pull qwen3.5:2b` |
 | Claude says it can't use a tool it needs | Free mode loads fewer tools to save tokens. Start it with `CLAUDE_FREE_TOOLS=all claude-free` |
 | Offline is slow | Normal on a laptop: the first reply takes 1–2 minutes. Close Chrome and keep it plugged in |
-| **Mac:** Claude Launcher shows "could not open its window" | Run the install line again in Terminal. Meanwhile use `claude-free` in Terminal |
-| **Mac:** the launcher doesn't open Terminal | System Settings → Privacy & Security → Automation → allow Claude Launcher to control **Terminal** |
+| **Mac:** TokenQuest shows "could not open its window" | Run the install line again in Terminal. Meanwhile use `claude-free` in Terminal |
+| **Mac:** the launcher doesn't open Terminal | System Settings → Privacy & Security → Automation → allow TokenQuest to control **Terminal** |
 | **Mac:** "Can't connect" | Run `claude-free-service restart` |
 | **Windows:** `wsl --install` fails or says virtualization is off | Switch on virtualization in the BIOS (often called *Intel VT-x*, *SVM* or *AMD-V*), restart, try again |
 | **Windows:** launcher window doesn't open | Update WSL: run `wsl --update` in PowerShell, then `wsl --shutdown`, and open Ubuntu again |
@@ -455,7 +472,7 @@ More problems and fixes: [AGENTS.md](AGENTS.md#troubleshooting).
 ## Update or remove
 
 - **Update:** run the install line again. Your keys and settings are kept.
-- **Remove:** `~/free-claude-code-setup/uninstall.sh`. This keeps your keys, Claude Code and your Pro login.
+- **Remove:** `~/tokenquest/uninstall.sh` (installs from before v3.0: `~/free-claude-code-setup/uninstall.sh`). This keeps your keys, Claude Code and your Pro login.
 
 <details>
 <summary><b>How it works (for advanced users)</b></summary>
@@ -485,6 +502,14 @@ Each command uses its own settings folder (`~/.claude-free`, `~/.claude-local`),
 
 **Providers not used:** Mistral (its free plan no longer includes the API), Cerebras (needs a card), NVIDIA direct (not available in every country; NVIDIA models come through OpenRouter and Kilo instead). Checked in December 2026 and also left out: Ollama Cloud and LongCat (now paid per token), Hugging Face and SiliconFlow (no free credit, or only a one-time one), OpenCode Zen (its free models work only inside the OpenCode app), Cohere (1,000 calls a month, about 25 tasks), ModelScope (needs a verified Alibaba Cloud account), OVHcloud (a key needs a payment method), GitHub Models (reported retired).
 </details>
+
+---
+
+## About
+
+**TokenQuest** was created by **[iamnippon](https://github.com/iamnippon)**. It is open source under the MIT licence: free to use, change and share. Ideas were borrowed with thanks from the open-source projects [OmniRoute](https://github.com/diegosouzapw/OmniRoute) and [ECC](https://github.com/affaan-m/ECC).
+
+TokenQuest is an independent project. It is not made by, or affiliated with, Anthropic. Claude and Claude Code are Anthropic's products.
 
 ---
 

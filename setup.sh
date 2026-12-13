@@ -1,10 +1,13 @@
 #!/usr/bin/env bash
 # One-line installer:
-#   curl -fsSL https://raw.githubusercontent.com/iamnippon/free-claude-code-setup/main/setup.sh | bash
-# Downloads (or updates) the project into ~/free-claude-code-setup and runs install.sh.
+#   curl -fsSL https://raw.githubusercontent.com/iamnippon/tokenquest/main/setup.sh | bash
+# Downloads (or updates) TokenQuest into ~/tokenquest (older installs: ~/free-claude-code-setup) and runs install.sh.
 set -euo pipefail
-REPO="https://github.com/iamnippon/free-claude-code-setup.git"
-DEST="${FREE_CLAUDE_DIR:-$HOME/free-claude-code-setup}"
+REPO="https://github.com/iamnippon/tokenquest.git"
+# The project was called free-claude-code-setup before; an existing copy there is kept and updated.
+if [[ -n "${FREE_CLAUDE_DIR:-}" ]]; then DEST="$FREE_CLAUDE_DIR"
+elif [[ -d "$HOME/free-claude-code-setup/.git" && ! -d "$HOME/tokenquest/.git" ]]; then DEST="$HOME/free-claude-code-setup"
+else DEST="$HOME/tokenquest"; fi
 if [[ "$(uname)" == Darwin ]]; then
   # macOS: git comes with Apple's free Command Line Tools
   if ! xcode-select -p >/dev/null 2>&1; then
@@ -19,7 +22,7 @@ elif ! command -v git >/dev/null; then
   sudo apt-get update -qq && sudo apt-get install -y git
 fi
 if [[ -d "$DEST/.git" ]]; then
-  echo "Updating $DEST ..."; git -C "$DEST" pull --ff-only
+  echo "Updating $DEST ..."; git -C "$DEST" remote set-url origin "$REPO" 2>/dev/null; git -C "$DEST" pull --ff-only
 else
   echo "Downloading to $DEST ..."; git clone --depth 1 "$REPO" "$DEST"
 fi

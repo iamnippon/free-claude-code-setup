@@ -1,6 +1,6 @@
 # Setup guide for AI assistants
 
-You are helping someone install **free-claude-code-setup**: Claude Code connected to free AI
+You are helping someone install **TokenQuest** (repo iamnippon/tokenquest, called free-claude-code-setup before v3.0): Claude Code connected to free AI
 models (Munito, Google Gemini, Z.ai, NVIDIA Nemotron via OpenRouter, Cloudflare Workers AI, Groq,
 Kilo Gateway, Amazon Nova) through a local LiteLLM translator that picks the model for each request (version 2), plus
 optional offline models (Ollama), while keeping their Claude Pro login separate. Follow this guide
@@ -88,9 +88,16 @@ Explain things simply: the user may not be technical.
   `curl | bash` line in CMD). It installs WSL/Ubuntu (`wsl --install -d Ubuntu --web-download --no-launch`), makes the
   Ubuntu user and systemd via a root script file (`wsl -u root`), runs setup.sh inside Ubuntu, then writes .cmd shims to
   %LOCALAPPDATA%\FreeClaudeCode\bin (on the user PATH; each runs `wsl.exe -d Ubuntu --cd "%CD%" -e /bin/bash -ic "cmd \"$@\""`)
-  and "Claude Launcher" shortcuts (Desktop, Start menu; wslg.exe if present, with `--` before the command because
+  and "TokenQuest" shortcuts (Desktop, Start menu; old "Claude Launcher" ones are removed; wslg.exe if present, with `--` before the command because
   wslg.exe rejects `-e`; wsl.exe accepts `--` too). FCC_REMOVE=1 removes the Windows parts,
   FCC_TEST=1 skips WSL (CI), FCC_DISTRO picks a distro.
+- Name: the project is **TokenQuest** since v3.0. Only visible names changed (launcher title, app/shortcut names,
+  docs, repo). Commands (`claude-free`, `claude-launcher`, ...), config dirs, the ~/.bashrc marker and the Windows
+  folder %LOCALAPPDATA%\FreeClaudeCode keep their old names so existing installs keep working. `tokenquest` is an
+  extra command that opens the launcher. setup.sh keeps using ~/free-claude-code-setup if that clone exists.
+- HOW TO USE guides: `config/guide.json` (installed to ~/.config/claude-free/guide.json) feeds the launcher's
+  HOW TO USE screens (key H) and `docs/GUIDE.md` (run `python3 scripts/make-guide-md.py` after editing; CI checks
+  they match). ABOUT screen (key A): creator iamnippon, version from `VERSION`.
 - ECC-style add-ons (Claude Free only): `/tdd` (~/.claude-free/commands/tdd.md, batch tests: one failing run, fix,
   one full run; a one-test-at-a-time version cost 2.6x the tokens), `claude-free-check` (PostToolUse hook on
   Edit|Write|MultiEdit; syntax check only, exit 2 + stderr on error, silent otherwise; never runs project code), and
@@ -128,7 +135,7 @@ installs Apple's Command Line Tools if missing (the user clicks Install in a pop
 installs Homebrew if missing (needs the Mac password and Return), then `python pygobject3 gtk4
 librsvg` with brew, runs the translator as a launchd agent (`~/Library/LaunchAgents/
 local.claude-free-proxy.plist`, log `~/Library/Logs/claude-free-proxy.log`), adds the shell block to
-`~/.zshrc` and `~/.bashrc`, and creates `~/Applications/Claude Launcher.app`. Offline mode installs
+`~/.zshrc` and `~/.bashrc`, and creates `~/Applications/TokenQuest.app`. Offline mode installs
 Ollama with brew and runs it as `local.ollama` with the same speed settings as Linux. Use
 `claude-free-service start|restart|stop|status|logs` instead of `systemctl` on every system. If the
 launcher can't open Terminal: System Settings → Privacy & Security → Automation.
@@ -155,7 +162,7 @@ command -v claude && claude --version
 ## 2. Install
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/iamnippon/free-claude-code-setup/main/setup.sh | bash
+curl -fsSL https://raw.githubusercontent.com/iamnippon/tokenquest/main/setup.sh | bash
 ```
 
 Or, from a clone of the repo: `./install.sh`. Both are safe to run again; they keep existing keys
@@ -209,7 +216,7 @@ claude-free-usage --no-live                                # usage summary
 ```
 
 Then, in a project folder: `claude-free -p "Reply with exactly: ok"` should print `ok` within
-seconds. Or open **Claude Launcher → Scan Models** (key 7): green lamps are online.
+seconds. Or open **TokenQuest → Scan Models** (key 7): green lamps are online.
 
 ## 4. Daily use
 
@@ -236,7 +243,7 @@ seconds. Or open **Claude Launcher → Scan Models** (key 7): green lamps are on
 | Symptom | Cause / fix |
 |---|---|
 | `claude-free` / `claude-local` opens on "Select login method" | No Claude account is needed. The installer sets `"hasCompletedOnboarding": true` in `~/.claude-free/.claude.json` and `~/.claude-local/.claude.json` (never `~/.claude`); run `./install.sh` again. "Not logged in · run /login" in the footer is normal |
-| `claude-free: command not found` | Open a new terminal, or run `source ~/.bashrc`. Check the `free-claude-code-setup` block is in `~/.bashrc` |
+| `claude-free: command not found` | Open a new terminal, or run `source ~/.bashrc`. Check the `free-claude-code-setup` block is in `~/.bashrc` (the marker keeps its old name on purpose) |
 | `claude: command not found` | Run `curl -fsSL https://claude.ai/install.sh \| bash`, then open a new terminal |
 | Can't connect / ECONNREFUSED 127.0.0.1:4000 | `claude-free-service restart`, then `claude-free-service logs`. Meanwhile use `claude-free-direct` (needs an OpenRouter key) |
 | Translator won't start: `No such file …/venv/bin/litellm` | Run `./install.sh` again (it reinstalls LiteLLM) |
@@ -252,5 +259,5 @@ seconds. Or open **Claude Launcher → Scan Models** (key 7): green lamps are on
 ## Uninstall
 
 ```bash
-~/free-claude-code-setup/uninstall.sh   # keeps keys, history, Claude Code, Pro login, Ollama
+~/tokenquest/uninstall.sh   # (before v3.0: ~/free-claude-code-setup/uninstall.sh) keeps keys, history, Claude Code, Pro login, Ollama
 ```

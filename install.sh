@@ -239,7 +239,7 @@ else
 fi
 
 # ---------------------------------------------------------------- 5. commands, launcher, shell
-say "Adding commands and the Claude Launcher app"
+say "Adding commands and the TokenQuest launcher app"
 mkdir -p "$BIN" "$HOME/.config/claude-free" "$HOME/.local/share/applications" "$HOME/.local/share/icons"
 install -m 755 "$REPO_DIR"/bin/claude-launcher "$REPO_DIR"/bin/claude-launcher-game "$REPO_DIR"/bin/claude-launcher-classic \
   "$REPO_DIR"/bin/claude-free-usage "$REPO_DIR"/bin/claude-free-statusline "$REPO_DIR"/bin/claude-free-keys \
@@ -247,6 +247,9 @@ install -m 755 "$REPO_DIR"/bin/claude-launcher "$REPO_DIR"/bin/claude-launcher-g
   "$REPO_DIR"/bin/claude-free-map "$REPO_DIR"/bin/claude-continue "$REPO_DIR"/bin/claude-peek \
   "$REPO_DIR"/bin/claude-make "$REPO_DIR"/bin/claude-write "$REPO_DIR"/bin/claude-free-taskcost "$REPO_DIR"/bin/claude-free-fixpath "$REPO_DIR"/bin/claude-free-check \
   "$REPO_DIR"/bin/claude-free-setup "$REPO_DIR"/bin/claude-search "$BIN/"
+ln -sf "$BIN/claude-launcher" "$BIN/tokenquest"   # `tokenquest` opens the launcher too
+cp "$REPO_DIR/config/guide.json" "$HOME/.config/claude-free/guide.json"   # HOW TO USE screens
+cp "$REPO_DIR/VERSION" "$HOME/.config/claude-free/version"
 # "read files cheaply" tips for Free and Offline (a marked block in their CLAUDE.md; your own text is kept)
 for D in "$KEY_DIR" "$LOCAL_DIR"; do
   "$PY" - "$REPO_DIR/config/reading-tips.md" "$D/CLAUDE.md" <<'PY'
@@ -268,8 +271,9 @@ cp "$REPO_DIR/config/commands/sudo.md" "$REPO_DIR/config/commands/tdd.md" "$KEY_
 mkdir -p "$HOME/.config/claude-launcher"
 cp "$REPO_DIR/shell/claude-free.sh" "$HOME/.config/claude-free/claude-free.sh"
 if [[ "$IS_MAC" == 1 ]]; then
-  # A small "Claude Launcher" app in ~/Applications (find it with Spotlight: Cmd+Space)
-  APP="$HOME/Applications/Claude Launcher.app"
+  # A small "TokenQuest" app in ~/Applications (find it with Spotlight: Cmd+Space)
+  rm -rf "$HOME/Applications/Claude Launcher.app"   # its name before v3.0
+  APP="$HOME/Applications/TokenQuest.app"
   mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
   printf '#!/bin/bash\nexec "$HOME/.local/bin/claude-launcher"\n' > "$APP/Contents/MacOS/claude-launcher"
   chmod 755 "$APP/Contents/MacOS/claude-launcher"
@@ -277,8 +281,8 @@ if [[ "$IS_MAC" == 1 ]]; then
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
-  <key>CFBundleName</key><string>Claude Launcher</string>
-  <key>CFBundleDisplayName</key><string>Claude Launcher</string>
+  <key>CFBundleName</key><string>TokenQuest</string>
+  <key>CFBundleDisplayName</key><string>TokenQuest</string>
   <key>CFBundleIdentifier</key><string>local.claude.launcher.app</string>
   <key>CFBundleExecutable</key><string>claude-launcher</string>
   <key>CFBundleIconFile</key><string>claude-launcher</string>
@@ -304,15 +308,15 @@ else
   cat > "$HOME/.local/share/applications/claude-launcher.desktop" <<EOF
 [Desktop Entry]
 Type=Application
-Name=Claude Launcher
+Name=TokenQuest
 GenericName=AI coding assistant launcher
-Comment=Start Claude Code with Pro, free models or offline
+Comment=Free AI coding: start Claude Code with Pro, free models or offline
 Exec=$BIN/claude-launcher
 Icon=claude-launcher
 StartupWMClass=local.claude.launcher
 Terminal=false
 Categories=Development;
-Keywords=claude;ai;code;gemini;ollama;
+Keywords=tokenquest;claude;ai;code;gemini;ollama;launcher;
 StartupNotify=true
 EOF
 fi
@@ -399,15 +403,15 @@ fi
 
 say "What's installed"
 "${SETUP[@]}" status || true
-echo "Anything missing can be added any time: open Claude Launcher -> SETUP (or API KEYS), or run  claude-free-setup"
+echo "Anything missing can be added any time: open TokenQuest -> SETUP (or API KEYS), or run  claude-free-setup"
 
 say "Done!"
 echo "Open a NEW terminal, go to a project folder and run:   claude-free"
 if [[ "$IS_MAC" == 1 ]]; then
-  echo "Or press Cmd+Space, type  Claude Launcher  and press Enter (game-style: arrows + Enter, 1-9 and 0, F = project)."
+  echo "Or press Cmd+Space, type  TokenQuest  and press Enter (game-style: arrows + Enter, 1-9 and 0, F = project)."
   echo "The first time it opens a Terminal window, macOS asks to allow it: click OK."
 else
-  echo "Or open the app menu and start  Claude Launcher  (game-style: arrows + Enter, 1-9 and 0, F = project)."
+  echo "Or open the app menu and start  TokenQuest  (game-style: arrows + Enter, 1-9 and 0, F = project)."
 fi
 echo "Your normal  claude  (Pro) login is unchanged."
 if [[ "$IS_WSL" == 1 ]]; then

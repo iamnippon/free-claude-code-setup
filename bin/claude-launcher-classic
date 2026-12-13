@@ -1,10 +1,10 @@
 #!/bin/bash
-# Claude Launcher: pick Pro / Free / Offline, a free model and a project folder,
+# TokenQuest launcher (classic): pick Pro / Free / Offline, a free model and a project folder,
 # then open Claude Code in a terminal. Made 2 Dec 2026. Needs: zenity, gnome-terminal.
 # Nothing runs in the background; provider checks only happen when you click them.
 
 export PATH="$HOME/.local/bin:$HOME/.npm-global/bin:$PATH"
-TITLE="Claude Launcher"
+TITLE="TokenQuest"
 CONF_DIR="$HOME/.config/claude-launcher"
 LAST_DIR_FILE="$CONF_DIR/last-folder"
 PROXY_CONFIG="$HOME/.local/share/claude-free-proxy/config.yaml"

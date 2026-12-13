@@ -1,7 +1,7 @@
-# Free Claude Code: one-line installer for WINDOWS 10/11.
+# TokenQuest: one-line installer for WINDOWS 10/11.
 # Paste this line in CMD or PowerShell (no need to open Ubuntu first):
 #
-#   powershell -ExecutionPolicy Bypass -c "irm https://raw.githubusercontent.com/iamnippon/free-claude-code-setup/main/setup.ps1 | iex"
+#   powershell -ExecutionPolicy Bypass -c "irm https://raw.githubusercontent.com/iamnippon/tokenquest/main/setup.ps1 | iex"
 #
 # What it does:
 #   1. Installs WSL and Ubuntu if they are missing (Microsoft's free, built-in way to run Linux on Windows).
@@ -9,20 +9,21 @@
 #   3. Runs the normal installer inside Ubuntu (it asks for your free keys; Enter skips any).
 #   4. Adds claude-free, claude-local, claude-launcher, claude-search ... as Windows commands, so they work in
 #      any CMD or PowerShell window and folder.
-#   5. Puts a "Claude Launcher" shortcut on your Desktop and in the Start menu.
+#   5. Puts a "TokenQuest" shortcut on your Desktop and in the Start menu.
 # Run the same line again any time to update. To remove the Windows commands and shortcuts, run it with
 # FCC_REMOVE=1 set first (in CMD:  set FCC_REMOVE=1 ).
 
 function Install-FreeClaude {
     $ErrorActionPreference = 'Continue'      # native programs write progress to stderr; we check exit codes instead
-    $Raw     = 'https://raw.githubusercontent.com/iamnippon/free-claude-code-setup/main'
+    $Raw     = 'https://raw.githubusercontent.com/iamnippon/tokenquest/main'
     $AppDir  = Join-Path $env:LOCALAPPDATA 'FreeClaudeCode'
     $BinDir  = Join-Path $AppDir 'bin'
     $Test    = $env:FCC_TEST -eq '1'          # automatic tests: no WSL changes, only the Windows parts
     $env:WSL_UTF8 = '1'                       # wsl.exe would print UTF-16 otherwise
     $Desktop = [Environment]::GetFolderPath('Desktop')
     $Programs = [Environment]::GetFolderPath('Programs')
-    $Links   = @((Join-Path $Desktop 'Claude Launcher.lnk'), (Join-Path $Programs 'Claude Launcher.lnk'))
+    $Links   = @((Join-Path $Desktop 'TokenQuest.lnk'), (Join-Path $Programs 'TokenQuest.lnk'))
+    $OldLinks = @((Join-Path $Desktop 'Claude Launcher.lnk'), (Join-Path $Programs 'Claude Launcher.lnk'))   # names before v3.0
 
     function Say($t)  { Write-Host ''; Write-Host "==> $t" -ForegroundColor Cyan }
     function Warn($t) { Write-Host "!! $t" -ForegroundColor Yellow }
@@ -30,12 +31,12 @@ function Install-FreeClaude {
 
     # ------------------------------------------------------------------ remove (Windows parts only)
     if ($env:FCC_REMOVE -eq '1') {
-        foreach ($l in $Links) { Remove-Item -LiteralPath $l -ErrorAction SilentlyContinue }
+        foreach ($l in $Links + $OldLinks) { Remove-Item -LiteralPath $l -ErrorAction SilentlyContinue }
         Remove-Item -LiteralPath $AppDir -Recurse -Force -ErrorAction SilentlyContinue
         $p = [Environment]::GetEnvironmentVariable('Path', 'User')
         if ($p) { [Environment]::SetEnvironmentVariable('Path', (($p -split ';') | Where-Object { $_ -and $_ -ne $BinDir }) -join ';', 'User') }
-        Ok 'Removed the Windows commands and the Claude Launcher shortcuts.'
-        Write-Host 'Ubuntu and everything inside it are unchanged. To remove those too, open Ubuntu and run:  ~/free-claude-code-setup/uninstall.sh'
+        Ok 'Removed the Windows commands and the TokenQuest shortcuts.'
+        Write-Host 'Ubuntu and everything inside it are unchanged. To remove those too, open Ubuntu and run:  ~/tokenquest/uninstall.sh  (older installs: ~/free-claude-code-setup/uninstall.sh)'
         return
     }
 
@@ -159,7 +160,7 @@ esac
         # ------------------------------------------------------------------ 5. the normal installer, inside Ubuntu
         Say 'Running the installer inside Ubuntu'
         Write-Host 'It asks for your UBUNTU password (for system packages), then your free keys (Enter skips any).'
-        & wsl.exe -d $Distro --cd '~' -e /bin/bash -lc 'curl -fsSL https://raw.githubusercontent.com/iamnippon/free-claude-code-setup/main/setup.sh | bash'
+        & wsl.exe -d $Distro --cd '~' -e /bin/bash -lc 'curl -fsSL https://raw.githubusercontent.com/iamnippon/tokenquest/main/setup.sh | bash'
         if ($LASTEXITCODE -ne 0) {
             Warn 'The installer inside Ubuntu stopped early. Run the same line again to continue (it keeps what is done).'
         }
@@ -189,16 +190,18 @@ wsl.exe -d {DISTRO} --cd "%D%" -e /bin/bash -ic "{CMD} \"$@\"" {CMD} %*
         ($shim.Replace('{DISTRO}', $Distro).Replace('{CMD}', 'claude') -replace "`r?`n", "`r`n"), [Text.Encoding]::ASCII)
     $launch = "@echo off`r`nstart `"`" wsl.exe -d $Distro --cd ~ -e /bin/bash -lc `"exec ~/.local/bin/claude-launcher`"`r`n"
     [IO.File]::WriteAllText((Join-Path $BinDir 'claude-launcher.cmd'), $launch, [Text.Encoding]::ASCII)
+    [IO.File]::WriteAllText((Join-Path $BinDir 'tokenquest.cmd'), $launch, [Text.Encoding]::ASCII)
     $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
     if (-not (($userPath -split ';') -contains $BinDir)) {
         $new = if ($userPath) { "$userPath;$BinDir" } else { $BinDir }
         [Environment]::SetEnvironmentVariable('Path', $new, 'User')
     }
     $env:Path = "$env:Path;$BinDir"
-    Ok "Commands added: $($cmds -join ', '), claude-pro, claude-launcher"
+    Ok "Commands added: $($cmds -join ', '), claude-pro, claude-launcher, tokenquest"
 
     # ------------------------------------------------------------------ 7. Desktop and Start menu shortcut
-    Say 'Adding the Claude Launcher shortcut (Desktop and Start menu)'
+    Say 'Adding the TokenQuest shortcut (Desktop and Start menu)'
+    foreach ($l in $OldLinks) { Remove-Item -LiteralPath $l -ErrorAction SilentlyContinue }
     $ico = Join-Path $AppDir 'claude-launcher.ico'
     $localIco = if ($PSScriptRoot) { Join-Path $PSScriptRoot 'assets\claude-launcher.ico' } else { '' }
     try {
@@ -217,17 +220,17 @@ wsl.exe -d {DISTRO} --cd "%D%" -e /bin/bash -ic "{CMD} \"$@\"" {CMD} %*
         $s.TargetPath = $target
         $s.Arguments = "-d $Distro --cd ~ -- /bin/bash -lc `"exec ~/.local/bin/claude-launcher`""
         $s.WorkingDirectory = $env:USERPROFILE
-        $s.Description = 'Claude Launcher: Claude Free, Pro and Offline'
+        $s.Description = 'TokenQuest: free AI coding with Claude Code (Free, Pro and Offline)'
         $s.WindowStyle = 7          # minimized: only the launcher window shows
         if (Test-Path $ico) { $s.IconLocation = "$ico,0" }
         $s.Save()
     }
-    Ok 'Shortcut added: double-click "Claude Launcher" on your Desktop (or find it in the Start menu).'
+    Ok 'Shortcut added: double-click "TokenQuest" on your Desktop (or find it in the Start menu).'
 
     Say 'Done!'
     Write-Host 'Open a NEW CMD or PowerShell window (the old ones don''t know the new commands yet), go to any folder and type:'
     Write-Host '    claude-free' -ForegroundColor Green
-    Write-Host 'Or double-click  Claude Launcher  on your Desktop.'
+    Write-Host 'Or double-click  TokenQuest  on your Desktop (or type  tokenquest ).'
     Write-Host 'Tip: projects inside Ubuntu (\\wsl$\' + $Distro + '\home\...) are much faster than folders on C:.'
 }
 

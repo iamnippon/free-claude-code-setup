@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Claude Launcher - game-style edition (GTK 4).
+"""TokenQuest Launcher - game-style edition (GTK 4).
 
 Keys:  arrows = move   Enter = start (then choose the project folder)   1-9, 0 = jump to a mode
-       R = refresh energy   Esc = back / quit
+       H = how to use (task guides)   A = about   R = refresh energy   Esc = back / quit
 Same actions as the classic launcher (~/.local/bin/claude-launcher-classic).
 """
 import json
@@ -32,6 +32,12 @@ USAGE_CMD = os.path.join(HOME, ".local/bin/claude-free-usage")
 SETUP_CMD = os.path.join(HOME, ".local/bin/claude-free-setup")
 KEY_DIR = os.path.join(HOME, ".claude-free")
 PROVIDERS_FILE = os.path.join(HOME, ".config/claude-free/providers.json")
+GUIDE_FILE = os.path.join(HOME, ".config/claude-free/guide.json")
+VERSION_FILE = os.path.join(HOME, ".config/claude-free/version")
+HERE = os.path.dirname(os.path.realpath(__file__))
+APP_NAME = "TokenQuest"
+CREATOR, CREATOR_URL = "iamnippon", "https://github.com/iamnippon"
+PROJECT_URL = "https://github.com/iamnippon/tokenquest"
 IS_WSL = "microsoft" in open("/proc/version").read().lower() if os.path.exists("/proc/version") else False
 os.makedirs(CONF_DIR, exist_ok=True)
 
@@ -138,6 +144,16 @@ entry, passwordentry { font-family: "Ubuntu Mono", Menlo, monospace; font-size: 
 .lamp { font-size: 22px; }
 .lamp.ready { color: #39ff88; text-shadow: 0 0 10px #39ff88; } .lamp.busy { color: #ffd166; text-shadow: 0 0 10px #ffd166; }
 .lamp.out { color: #ff5c7a; text-shadow: 0 0 10px #ff5c7a; } .lamp.wait { color: #4a4480; }
+button.menu-btn { font-family: "Ubuntu Mono", Menlo, monospace; font-weight: 900; letter-spacing: 1px; font-size: 14px;
+                  border-radius: 10px; padding: 4px 14px; background: rgba(40,32,90,0.9); color: #fff;
+                  border: 2px solid rgba(160,150,255,0.4); }
+button.menu-btn.guide { background: #1c7a49; border-color: #39ff88; box-shadow: 0 0 14px rgba(57,255,136,0.35); }
+button.menu-btn:focus { border-color: #ffd166; box-shadow: 0 0 14px rgba(255,209,102,0.6); }
+.prompt { font-family: "Ubuntu Mono", Menlo, monospace; font-size: 13px; color: #e8e6ff; background: rgba(255,255,255,0.05);
+          border-left: 3px solid #39ff88; border-radius: 6px; padding: 8px 10px; }
+.intro { font-size: 15px; color: #e8e6ff; }
+.tip { font-size: 14px; color: #cfc9ff; }
+.about-big { font-size: 16px; color: #e8e6ff; }
 """
 
 
@@ -332,6 +348,24 @@ def load_providers():
         return []
 
 
+def load_guide():
+    for path in (GUIDE_FILE, os.path.join(HERE, "..", "config", "guide.json")):
+        try:
+            return json.load(open(path))
+        except (OSError, ValueError):
+            continue
+    return []
+
+
+def app_version():
+    for path in (VERSION_FILE, os.path.join(HERE, "..", "VERSION")):
+        try:
+            return open(path).read().strip()
+        except OSError:
+            continue
+    return ""
+
+
 def has_key(pid):
     try:
         return os.path.getsize(os.path.join(KEY_DIR, f"{pid}-key")) > 0
@@ -350,7 +384,7 @@ def save_private(path, text):
 
 class Launcher(Gtk.ApplicationWindow):
     def __init__(self, app):
-        super().__init__(application=app, title="Claude Launcher")
+        super().__init__(application=app, title=f"{APP_NAME} Launcher")
         self.add_css_class("game")
         self.set_icon_name("claude-launcher")
         self.set_default_size(1110, 760)
@@ -380,9 +414,9 @@ class Launcher(Gtk.ApplicationWindow):
         root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14, margin_top=22, margin_bottom=18,
                        margin_start=26, margin_end=26)
 
-        title = Gtk.Label(label="◆ CLAUDE LAUNCHER ◆")
+        title = Gtk.Label(label=f"◆ {APP_NAME.upper()} ◆")
         title.add_css_class("game-title")
-        sub = Gtk.Label(label="SELECT YOUR MODE")
+        sub = Gtk.Label(label="FREE AI CODING · SELECT YOUR MODE")
         sub.add_css_class("subtitle")
         root.append(title)
         root.append(sub)
@@ -398,6 +432,13 @@ class Launcher(Gtk.ApplicationWindow):
         hud.append(self.project_lbl)
         hud.append(self.server_lbl)
         hud.append(self.setup_lbl)
+        for label, cls, cb in (("📖 HOW TO USE [H]", "guide", self.do_guide), ("ℹ ABOUT [A]", None, self.do_about)):
+            b = Gtk.Button(label=label)
+            b.add_css_class("menu-btn")
+            if cls:
+                b.add_css_class(cls)
+            b.connect("clicked", lambda _b, f=cb: f())
+            hud.append(b)
         root.append(hud)
         self.update_hud()
 
@@ -689,6 +730,12 @@ class Launcher(Gtk.ApplicationWindow):
             return self.do_keys()
         if mode == "setup":
             return self.do_setup()
+        if mode == "guide":
+            return self.do_guide()
+        if mode == "about":
+            return self.do_about()
+        if mode.startswith("guide:"):
+            return self.open_guide(mode[6:])
         if mode.startswith("key:"):
             return self.open_key(mode[4:])
         if mode.startswith("install:"):
@@ -811,6 +858,175 @@ class Launcher(Gtk.ApplicationWindow):
         b.connect("clicked", lambda _b, pid=p["id"], ok=p["state"] == "yes": self.do_keys() if pid == "keys"
                   else (None if ok else self.confirm_install(pid)))
         return b
+
+    # ---------- HOW TO USE: task guides for beginners ----------
+    def do_guide(self):
+        guides = load_guide()
+        self.open_cards("📖 HOW TO USE", "WHAT DO YOU WANT TO DO?", "good",
+                        "Pick a task. Each one shows the steps, examples you can copy, and tips for doing it well.",
+                        [("◀ BACK", lambda: self.back_to_menu("free"))])
+        if not guides:
+            self.set_banner("⚠  GUIDE NOT FOUND", "bad", "Run the install line again to repair it.")
+        for i, g in enumerate(guides):
+            b = Gtk.Button()
+            b.add_css_class("card")
+            top = Gtk.Box(spacing=10)
+            ic = Gtk.Label(label=g.get("icon", "◆"))
+            ic.add_css_class("card-icon")
+            names = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, hexpand=True, spacing=2)
+            n = Gtk.Label(label=g["title"].upper(), xalign=0, wrap=True)
+            n.add_css_class("card-name")
+            w = Gtk.Label(label=g.get("who", ""), xalign=0)
+            w.add_css_class("card-refill")
+            r = Gtk.Label(label=g.get("short", ""), xalign=0, wrap=True, max_width_chars=44)
+            r.add_css_class("card-role")
+            for x in (n, w, r):
+                names.append(x)
+            top.append(ic)
+            top.append(names)
+            b.set_child(top)
+            b.connect("clicked", lambda _b, gid=g["id"]: self.open_guide(gid))
+            self.cards_grid.attach(b, i % 2, i // 2, 1, 1)
+
+    def _panel(self, title):
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        box.add_css_class("panel")
+        t = Gtk.Label(label=title, xalign=0)
+        t.add_css_class("panel-title")
+        box.append(t)
+        return box
+
+    def _show_page(self, root, name="page"):
+        if getattr(self, "extra_page", None):
+            self.stack.remove(self.extra_page)
+        self.extra_page = root
+        self.stack.add_named(root, name)
+        self.stack.set_visible_child_name(name)
+
+    def copy_text(self, text, btn):
+        self.get_clipboard().set(text)
+        btn.set_label("✅ COPIED")
+        GLib.timeout_add(1500, lambda: btn.set_label("📋 COPY") or False)
+
+    def open_guide(self, gid):
+        g = next((x for x in load_guide() if x["id"] == gid), None)
+        if not g:
+            return self.do_guide()
+        outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10, margin_top=16, margin_bottom=14,
+                        margin_start=30, margin_end=30)
+        t = Gtk.Label(label=f"{g.get('icon', '')} {g['title'].upper()}", wrap=True, justify=Gtk.Justification.CENTER)
+        t.add_css_class("game-title")
+        outer.append(t)
+        who = Gtk.Label(label=g.get("who", ""))
+        who.add_css_class("banner-sub")
+        outer.append(who)
+        body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, margin_end=8)
+        scroller = Gtk.ScrolledWindow(vexpand=True, hscrollbar_policy=Gtk.PolicyType.NEVER)
+        scroller.set_child(body)
+        outer.append(scroller)
+
+        if g.get("intro"):
+            box = self._panel("WHAT IT CAN DO")
+            l = Gtk.Label(label=g["intro"], xalign=0, wrap=True)
+            l.add_css_class("intro")
+            box.append(l)
+            body.append(box)
+        box = self._panel("STEP BY STEP")
+        for i, step in enumerate(g.get("steps", []), 1):
+            l = Gtk.Label(label=f"{i}.  {step}", xalign=0, wrap=True)
+            l.add_css_class("step")
+            box.append(l)
+        body.append(box)
+        if g.get("prompts"):
+            box = self._panel("EXAMPLES TO COPY  (replace the <parts> with your own)")
+            for ptxt in g["prompts"]:
+                row = Gtk.Box(spacing=10)
+                l = Gtk.Label(label=ptxt, xalign=0, wrap=True, hexpand=True)
+                l.add_css_class("prompt")
+                c = Gtk.Button(label="📋 COPY", valign=Gtk.Align.CENTER)
+                c.add_css_class("game-btn")
+                c.connect("clicked", lambda b, x=ptxt: self.copy_text(x, b))
+                row.append(l)
+                row.append(c)
+                box.append(row)
+            body.append(box)
+        if g.get("tips"):
+            box = self._panel("TIPS FOR GOOD RESULTS")
+            for tip in g["tips"]:
+                l = Gtk.Label(label=f"💡  {tip}", xalign=0, wrap=True)
+                l.add_css_class("tip")
+                box.append(l)
+            body.append(box)
+
+        btns = Gtk.Box(spacing=12, halign=Gtk.Align.CENTER)
+        mode = g.get("mode", "free")
+        label = next((m[3] for m in MODES if m[0] == mode), "CLAUDE FREE")
+        go = Gtk.Button(label=f"▶ START {label}")
+        go.add_css_class("game-btn")
+        go.add_css_class("go")
+        go.connect("clicked", lambda _b: self.start(mode))
+        back = Gtk.Button(label="◀ ALL GUIDES")
+        back.add_css_class("game-btn")
+        back.connect("clicked", lambda _b: self.do_guide())
+        btns.append(go)
+        btns.append(back)
+        outer.append(btns)
+        self._show_page(outer, "guide-page")
+        GLib.idle_add(lambda: go.grab_focus() and False)
+
+    # ---------- ABOUT ----------
+    def do_about(self):
+        root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14, margin_top=26, margin_bottom=18,
+                       margin_start=60, margin_end=60)
+        t = Gtk.Label(label=f"◆ {APP_NAME.upper()} ◆")
+        t.add_css_class("game-title")
+        root.append(t)
+        v = app_version()
+        sub = Gtk.Label(label=("VERSION " + v + "  ·  " if v else "") + "FREE AI CODING FOR CLAUDE CODE")
+        sub.add_css_class("subtitle")
+        root.append(sub)
+
+        box = self._panel("ABOUT")
+        for text in (
+                f"{APP_NAME} lets anyone code, build websites, make documents and study with AI, without a credit card. "
+                "It runs Claude Code three ways: with your Claude Pro account, with free AI services (switching between "
+                "them by itself when one runs out), or fully offline on this computer.",
+                "It saves tokens wherever it can, so the free daily limits go further: it trims old output, filters "
+                "noisy logs, reuses cached parts and sends documents in one request."):
+            l = Gtk.Label(label=text, xalign=0, wrap=True)
+            l.add_css_class("about-big")
+            box.append(l)
+        root.append(box)
+
+        box = self._panel("CREATED BY")
+        who = Gtk.Label(xalign=0)
+        who.set_markup(f"<span size='x-large' weight='heavy' foreground='#39ff88'>{CREATOR}</span>")
+        box.append(who)
+        for text in ("Open source (MIT licence): free to use, change and share.",
+                     "Ideas borrowed with thanks from the open-source projects OmniRoute and ECC.",
+                     f"{APP_NAME} is an independent project. It is not made by, or affiliated with, Anthropic. "
+                     "Claude and Claude Code are Anthropic's products."):
+            l = Gtk.Label(label=text, xalign=0, wrap=True)
+            l.add_css_class("card-role")
+            box.append(l)
+        root.append(box)
+
+        btns = Gtk.Box(spacing=12, halign=Gtk.Align.CENTER)
+        for label, url, cls in ((f"👤 {CREATOR.upper()} ON GITHUB", CREATOR_URL, "go"), ("🌐 PROJECT PAGE", PROJECT_URL, None),
+                                ("🐞 REPORT A PROBLEM", PROJECT_URL + "/issues", None)):
+            b = Gtk.Button(label=label)
+            b.add_css_class("game-btn")
+            if cls:
+                b.add_css_class(cls)
+            b.connect("clicked", lambda _b, u=url: open_external(u))
+            btns.append(b)
+        back = Gtk.Button(label="◀ BACK")
+        back.add_css_class("game-btn")
+        back.connect("clicked", lambda _b: self.back_to_menu("free"))
+        btns.append(back)
+        root.append(btns)
+        self._show_page(root, "about")
+        GLib.idle_add(lambda: back.grab_focus() and False)
 
     # ---------- API KEYS ----------
     def do_keys(self):
@@ -1230,6 +1446,8 @@ class Launcher(Gtk.ApplicationWindow):
                 self.close()
             elif self.stack.get_visible_child_name() == "key":
                 self.do_keys()
+            elif self.stack.get_visible_child_name() == "guide-page":
+                self.do_guide()
             elif not self.busy:
                 self.back_to_menu()
             return True
@@ -1245,6 +1463,12 @@ class Launcher(Gtk.ApplicationWindow):
             return True
         if name in ("r", "R"):
             self.refresh_energy()
+            return True
+        if name in ("h", "H", "question"):
+            self.do_guide()
+            return True
+        if name in ("a", "A"):
+            self.do_about()
             return True
         return False
 
