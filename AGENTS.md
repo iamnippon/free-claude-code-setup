@@ -90,6 +90,16 @@ Explain things simply: the user may not be technical.
   %LOCALAPPDATA%\FreeClaudeCode\bin (on the user PATH; each runs `wsl.exe -d Ubuntu --cd "%CD%" -e /bin/bash -ic "cmd \"$@\""`)
   and "Claude Launcher" shortcuts (Desktop, Start menu; wslg.exe if present). FCC_REMOVE=1 removes the Windows parts,
   FCC_TEST=1 skips WSL (CI), FCC_DISTRO picks a distro.
+- Token saving in usage_logger.py runs in this order for auto/paid requests: `_filter_outputs` (command-aware
+  filters for test/install/build output by the Bash command; drops noise lines only, keeps errors/summary and the last
+  15 lines, notes what it hid; skips outputs < 1,500 chars or saving < 10%), `_trim_history`, then `_dedupe_outputs`
+  (a LATER identical tool output becomes a note; the earlier one is never changed, for the cache). All of it is
+  deterministic, so the conversation prefix stays byte-identical between steps.
+- Sticky routing: `_task_key` (hash of the first user message + system start) -> `_last_good` model, set on success
+  for jobs main/fix/long/agent/explore, dropped on failure. `_sticky_ok` keeps it only if it can do the job and its
+  code score is within 1 of the best available (equal for "fix").
+- Provider breaker: `_mark_busy` benches a whole provider (`_provider_busy`, 1-15 min) after server errors from 2 of its
+  models within 2 minutes, or after one 429 on an ACCOUNT_WIDE provider. A success clears it.
 - abliteration.ai is PAID and opt-in: model `abliteration` (anthropic/abliterated-model at api.abliteration.ai) is in
   `PAID` in usage_logger.py, not in STRENGTHS or any fallback list, so `auto` never picks it. It is reached only by the
   `/sudo` command (`~/.claude-free/commands/sudo.md`, frontmatter `model: abliteration`) or CLAUDE_FREE_MODEL=abliteration.

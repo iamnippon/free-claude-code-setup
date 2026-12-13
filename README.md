@@ -485,6 +485,14 @@ Each command uses its own settings folder (`~/.claude-free`, `~/.claude-local`),
 
 ## Version history
 
+### Unreleased: smarter token saving (ideas from OmniRoute)
+Four ideas borrowed from the open-source [OmniRoute](https://github.com/diegosouzapw/OmniRoute) gateway, written for this translator:
+- **Noisy command output is filtered.** Long output from tests, installs and builds loses the lines nobody needs: passing tests, download progress, "Requirement already satisfied", colour codes, lines repeated hundreds of times. Errors, warnings, failures and the final summary are always kept, and a note says how many lines were hidden. A `pytest -v` run with 300 passing tests went from 10,039 to 1,690 characters.
+- **The same output is sent once.** Reading an unchanged file again, or getting exactly the same output twice, sends a short "same as above" note instead. The earlier copy stays as it was, so the provider's cache keeps working.
+- **One model per task.** Once a model has answered a step, the rest of the task stays on it while it works and is good enough for the job. Switching mid-task throws away the cache and makes the new model re-read everything. A failed step, a used-up quota, or a job that needs a clearly better coder still moves it on.
+- **A provider that is down is skipped as a whole.** When 2 models of one provider give server errors within 2 minutes, all its models are skipped for 1–15 minutes, instead of being tried one by one. On OpenRouter, Cloudflare and Kilo, where the limit covers the whole account, one "too many requests" is enough.
+- Measured: a real bug-fix task that installs packages and runs 301 tests sent 14% less conversation text. The gain grows with the number of test, build and install runs in a task. Tasks that only read documents don't change.
+
 ### Unreleased: abliteration.ai with /sudo (paid, opt-in)
 - **New optional provider: abliteration.ai**, a less filtered model (it doesn't refuse as often). **It is PAID**: about $1 per million tokens in and $3 out ([pricing](https://abliteration.ai/pricing)). A free account needs no card and may come with a little trial credit, but a whole Claude Code task uses many requests, so expect to buy credit. Everything else in this project stays free.
 - **Used only when you ask for it:** type `/sudo <task>` in Claude Free and that task goes to abliteration.ai. Claude Free never picks it by itself and never uses it as a backup. To use it for a whole session: `CLAUDE_FREE_MODEL=abliteration claude-free`.

@@ -6,6 +6,7 @@ No keys and no message contents are recorded.
 """
 import asyncio
 import datetime as dt
+import hashlib
 import json
 import os
 import re
@@ -52,6 +53,7 @@ def _write(kwargs, ok, response_obj=None):
             _mark_busy(slo.get("model_group") or "", err)
         else:
             _mark_ok(slo.get("model_group") or "")
+        _remember_good(kwargs.get("litellm_call_id") or slo.get("id"), slo.get("model_group") or "", ok)
         line = {
             "t": time.strftime("%Y-%m-%dT%H:%M:%S"),
             "group": slo.get("model_group") or "",
@@ -198,17 +200,49 @@ _strikes = {}               # model group -> failures in a row
 _FAIL_SIGNS = ("500", "502", "503", "504", "529", "408", "429", "Timeout", "ServiceUnavailable", "Overloaded", "InternalServerError")
 
 
+# When a whole PROVIDER is down (server errors from 2 of its models within 2 minutes), all its models are
+# skipped for a while too (OmniRoute's "circuit breaker"), instead of trying them one after another. For
+# account-wide limits (OpenRouter, Cloudflare, Kilo) one "too many requests" already means every model there.
+PROVIDER_WINDOW = 120
+_provider_fails = {}        # provider -> [(time, group)]
+_provider_busy = {}         # provider -> time it may be tried again
+_provider_strikes = {}
+
+
+def _bench_provider(prov):
+    _provider_strikes[prov] = _provider_strikes.get(prov, 0) + 1
+    _provider_busy[prov] = time.time() + min(BUSY_MAX, BUSY_FIRST * 2 ** (_provider_strikes[prov] - 1))
+    _provider_fails.pop(prov, None)
+
+
 def _mark_busy(group, err):
     if not group or "daily-limit" in err or "hourly-limit" in err or "RouterRateLimitError" in err:   # the router's own cooldown is not a new failure
         return
     if any(x in err for x in _FAIL_SIGNS):
         _strikes[group] = _strikes.get(group, 0) + 1
         _busy_until[group] = time.time() + min(BUSY_MAX, BUSY_FIRST * 2 ** (_strikes[group] - 1))
+        prov = PROVIDER.get(group)
+        if not prov:
+            return
+        if "429" in err:
+            if prov in ACCOUNT_WIDE:
+                _bench_provider(prov)
+            return                  # elsewhere a rate limit is per model (Gemini, Munito): the other models are fine
+        now = time.time()
+        recent = [(t, g) for t, g in _provider_fails.get(prov, []) if now - t < PROVIDER_WINDOW] + [(now, group)]
+        _provider_fails[prov] = recent
+        if len({g for _, g in recent}) >= 2:
+            _bench_provider(prov)
 
 
 def _mark_ok(group):
     _strikes.pop(group, None)
     _busy_until.pop(group, None)
+    prov = PROVIDER.get(group)
+    if prov:
+        _provider_strikes.pop(prov, None)
+        _provider_busy.pop(prov, None)
+        _provider_fails.pop(prov, None)
 
 
 # providers you have no key for are never chosen (Kilo's free models work without one)
@@ -223,7 +257,7 @@ def _available(name, used_up):
     base = name.replace("-quick", "")
     if PROVIDER.get(name) in _NO_KEY:
         return False
-    if _busy_until.get(name, 0) > time.time():
+    if _busy_until.get(name, 0) > time.time() or _provider_busy.get(PROVIDER.get(name), 0) > time.time():
         return False
     return name not in used_up and base not in used_up and PROVIDER.get(name) not in used_up
 
@@ -302,20 +336,66 @@ def _job(data):
 
 
 _JOB_BY_CALL = {}   # request id -> job, so usage.log can say what each model was picked for
+_TASK_BY_CALL = {}  # request id -> task, so a success can make its model the task's "last good" model
 
 
-def _remember_job(call_id, job):
+def _remember_job(call_id, job, task=None):
     if call_id:
         if len(_JOB_BY_CALL) > 500:
             _JOB_BY_CALL.clear()
+            _TASK_BY_CALL.clear()
         _JOB_BY_CALL[call_id] = job
+        if task:
+            _TASK_BY_CALL[call_id] = task
 
 
-def _choose(data, job=None):
+# ---------------- stay on one model for a task (OmniRoute's "last-known-good" routing) ----------------
+# Switching models mid-task throws away the provider's cache (cached input is faster, and on some
+# providers counts less) and makes the new model re-read everything. So once a model has answered a step
+# of a task, the next steps of that task stay on it while it is free to use and still good enough for
+# the job; it is left as soon as it fails, runs out, or a clearly better coder is needed.
+STICKY_JOBS = {"main", "fix", "long", "agent", "explore"}
+_last_good = {}     # task -> model that answered its last step
+
+
+def _task_key(data):
+    """A task is one conversation: its first user message (sub-agents have their own) plus its job family."""
+    msgs = data.get("messages") or []
+    first = next((m for m in msgs if isinstance(m, dict) and m.get("role") == "user"), None)
+    if not first:
+        return None
+    raw = _text_of(first.get("content"))[:4000] + "|" + _system_text(data)[:300]
+    return hashlib.sha1(raw.encode("utf-8", "replace")).hexdigest()[:16]
+
+
+def _remember_good(call_id, group, ok):
+    task = _TASK_BY_CALL.get(call_id or "")
+    if not task or not group:
+        return
+    if ok and _JOB_BY_CALL.get(call_id) in STICKY_JOBS:
+        if len(_last_good) > 300:
+            _last_good.clear()
+        _last_good[task] = group
+    elif not ok and _last_good.get(task) == group:
+        _last_good.pop(task, None)
+
+
+def _sticky_ok(name, job, names, used_up):
+    """The task's last model may stay if it can still do this job and is nearly as good a coder as the best choice."""
+    if job not in STICKY_JOBS or name not in names or not _available(name, used_up):
+        return False
+    best = next((n for n in names if _available(n, used_up)), name)
+    return STRENGTHS[name]["code"] >= STRENGTHS[best]["code"] - (0 if job == "fix" else 1)
+
+
+def _choose(data, job=None, task=None):
     job = job or _job(data)
     tokens = (len(json.dumps(data.get("messages", ""))) + len(json.dumps(data.get("system", "")))) // 4
     names = _ranked(job, tokens) or _ranked(job) or _ranked("main")
     used_up = _load_used_up()
+    last = _last_good.get(task) if task else None
+    if last and _sticky_ok(last, job, names, used_up):
+        return last
     for name in names:
         if _available(name, used_up):
             return name
@@ -394,6 +474,160 @@ def _trim_history(messages):
                         v = inp.get(k)
                         if isinstance(v, str) and len(v) > 600:
                             inp[k] = v[:200] + f"\n[... {len(v) - 200:,} more characters, already applied to the file ...]"
+
+
+# ---------------- command-aware output filters (idea from OmniRoute's "RTK" engine) ----------------
+# Most of what a coding task sends is command output, and much of it is noise: passing tests, download
+# progress, "Requirement already satisfied", colour codes, a line repeated 500 times. For long outputs of
+# known noisy commands, those lines are dropped (with a note saying how many). Errors, warnings, failures,
+# summaries and anything unknown are kept. The result only depends on the output itself, so the same
+# conversation stays byte-for-byte the same on every step and the provider's cache keeps working.
+FILTER_MIN = 1500           # shorter outputs are left alone
+_ANSI = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07]*\x07")
+_KEEP = re.compile(r"error|fail|warn|exception|traceback|panic|fatal|denied|not found|cannot|can't|unable|missing|"
+                   r"conflict|vulnerab|deprecat.*removed|assert|expected|summary|passed|total|\d+ (tests?|passing|failing)", re.I)
+_CMD_KINDS = [
+    ("test", re.compile(r"\b(pytest|py\.test|unittest|jest|vitest|mocha|go test|cargo test|npm (run )?test|pnpm (run )?test|"
+                        r"yarn test|mvn (\S+ )*test|gradlew? (\S+ )*test|flutter test|dotnet test|phpunit|rspec|ctest)\b")),
+    ("install", re.compile(r"\b(pip3? install|python3? -m pip install|uv (pip install|sync|add)|poetry (install|add)|"
+                           r"npm (i|install|ci|add)|pnpm (i|install|add)|yarn( install| add|$)|bun (i|install|add)|"
+                           r"apt(-get)? install|brew install|cargo (install|fetch)|go (get|mod download)|composer install|bundle install)\b")),
+    ("build", re.compile(r"\b(npm run build|pnpm (run )?build|yarn build|vite build|webpack|tsc|next build|cargo (build|check|clippy)|"
+                         r"mvn|gradlew?|make\b|cmake --build|go build|dotnet build|flutter build|docker (build|compose build))")),
+]
+_NOISE = {
+    "test": re.compile(r"(\bPASSED\b|^\s*(✓|✔|√|ok\b)|^ok\s|^--- PASS|^=== RUN|^PASS\s|\.\.\. ok$|^\s*\S+::\S+ PASSED|"
+                       r"^\s*\S+\.py [.sx]+\s*(\[\s*\d+%\])?$|^test \S+ \.\.\. ok$)"),
+    "install": re.compile(r"^\s*(Collecting|Downloading|Using cached|Requirement already satisfied|Installing collected|"
+                          r"Obtaining|Preparing metadata|Building wheel|Created wheel|Stored in directory|Looking in indexes|"
+                          r"Get:\d|Hit:\d|Ign:\d|Unpacking|Selecting previously|Preparing to unpack|Setting up|Processing triggers|"
+                          r"Reading (package|state)|Building dependency|npm (warn|WARN) deprecated|Downloaded|Fetching|Resolving|"
+                          r"Progress:|Already up to date|Compiling \S+ v|Fresh \S+|Updating crates|Locking|Adding \S+ v|"
+                          r"[|/\\-]\s*$|[\d.]+\s*[kMG]?B\s*/\s*[\d.]+|\s*━)", re.I),
+    "build": re.compile(r"^\s*(\[INFO\] (Download|Copying|Building|---|Compiling|Nothing to compile|Using)|Downloading from|Downloaded from|"
+                        r"Compiling \S+ v|Fresh \S+|> Task :\S+( UP-TO-DATE| NO-SOURCE| FROM-CACHE)?$|transforming|rendering chunks|"
+                        r"computing gzip|\[\s*\d+%\] (Building|Linking)|#\d+ (\[|sha256|DONE|CACHED|extracting|resolve)|"
+                        r"\S+\.(js|css|mjs|map)\s+[\d.]+ kB)", re.I),
+}
+
+
+def _command_kind(cmd):
+    for kind, rx in _CMD_KINDS:
+        if rx.search(cmd):
+            return kind
+    return None
+
+
+def _clean_lines(text):
+    """Colour codes, progress bars redrawn with \r, and runs of identical lines: safe for any output."""
+    text = _ANSI.sub("", text)
+    if "\r" in text:
+        text = "\n".join(ln.rsplit("\r", 1)[-1] if ln.rstrip("\r") else ln for ln in text.split("\n"))
+    out, prev, n = [], None, 0
+    for ln in text.split("\n") + [None]:
+        if ln == prev:
+            n += 1
+            continue
+        if n > 2:
+            out.append(f"[previous line repeated {n} more times]")
+        elif n:
+            out.extend([prev] * n)
+        if ln is not None:
+            out.append(ln)
+        prev, n = ln, 0
+    return "\n".join(out)
+
+
+def _filter_output(cmd, text):
+    if len(text) < FILTER_MIN:
+        return text
+    new = _clean_lines(text)
+    kind = _command_kind(cmd or "")
+    if kind:
+        lines, kept, dropped = new.split("\n"), [], 0
+        tail_from = max(0, len(lines) - 15)        # the end of a run is its summary: always kept
+        for i, ln in enumerate(lines):
+            if i < tail_from and _NOISE[kind].search(ln) and not _KEEP.search(ln.replace("PASSED", "")):
+                dropped += 1
+                continue
+            kept.append(ln)
+        if dropped:
+            what = {"test": "passing-test", "install": "download/progress", "build": "progress"}[kind]
+            kept.append(f"[Claude Free hid {dropped} {what} lines of this output to save tokens; errors, warnings and the summary are all above]")
+            new = "\n".join(kept)
+    return new if len(new) < len(text) * 0.9 else text     # not worth it: keep the original exactly
+
+
+def _tool_calls(messages):
+    calls = {}
+    for m in messages:
+        if isinstance(m, dict) and m.get("role") == "assistant" and isinstance(m.get("content"), list):
+            for b in m["content"]:
+                if isinstance(b, dict) and b.get("type") == "tool_use":
+                    calls[b.get("id")] = (b.get("name") or "", b.get("input") if isinstance(b.get("input"), dict) else {})
+    return calls
+
+
+def _set_result_text(block, new):
+    c = block.get("content")
+    if isinstance(c, str):
+        block["content"] = new
+    elif isinstance(c, list):
+        texts = [x for x in c if isinstance(x, dict) and x.get("type") == "text"]
+        if len(texts) == 1:
+            texts[0]["text"] = new
+
+
+def _filter_outputs(messages):
+    calls = _tool_calls(messages)
+    for m in messages:
+        if not (isinstance(m, dict) and isinstance(m.get("content"), list)):
+            continue
+        for b in m["content"]:
+            if isinstance(b, dict) and b.get("type") == "tool_result":
+                name, inp = calls.get(b.get("tool_use_id"), ("", {}))
+                if name != "Bash":
+                    continue
+                c = b.get("content")
+                if isinstance(c, list) and sum(1 for x in c if isinstance(x, dict) and x.get("type") == "text") != 1:
+                    continue
+                text = _result_text(c)
+                new = _filter_output(inp.get("command", ""), text)
+                if new is not text:
+                    _set_result_text(b, new)
+
+
+# ---------------- the same output twice: send it once ----------------
+# Reading a file again (or re-running the same command) gives the same text. The LATER copy becomes a
+# short note pointing to the earlier one, so the start of the conversation doesn't change (cache stays
+# warm). If the earlier copy was already shortened by _trim_history, the later one is kept whole.
+DEDUP_MIN = 400
+
+
+def _dedupe_outputs(messages):
+    calls = _tool_calls(messages)
+    seen = {}
+    for m in messages:
+        if not (isinstance(m, dict) and isinstance(m.get("content"), list)):
+            continue
+        for b in m["content"]:
+            if not (isinstance(b, dict) and b.get("type") == "tool_result") or b.get("is_error"):
+                continue
+            c = b.get("content")
+            if isinstance(c, list) and any(isinstance(x, dict) and x.get("type") not in ("text",) for x in c):
+                continue
+            text = _result_text(c)
+            if len(text) < DEDUP_MIN:
+                continue
+            name, inp = calls.get(b.get("tool_use_id"), ("", {}))
+            what = inp.get("file_path") or inp.get("command") or name
+            key = hashlib.sha1(text.encode("utf-8", "replace")).hexdigest()
+            if key in seen:
+                ename, ewhat = seen[key]
+                _set_result_text(b, f"[Exactly the same output as the earlier {ename or 'tool'} call for {str(ewhat)[:120]!r} above "
+                                    f"({len(text):,} characters not repeated to save tokens).]")
+            else:
+                seen[key] = (name, what)
 
 
 def _strip_cache_control(obj):
@@ -568,13 +802,17 @@ class UsageLogger(CustomLogger):
             _strip_private(data.get("messages"))
             if not _is_safety_check(data):
                 await _text_instead_of_pictures(data.get("messages"))
-            if paid:
-                _trim_history(data.get("messages"))   # every token costs money here
+            if paid or data.get("model") in ("auto", "auto-fast", "auto-agent"):
+                msgs = data.get("messages")
+                if isinstance(msgs, list):
+                    _filter_outputs(msgs)
+                    _trim_history(msgs)       # every token counts against the free quota (or costs money)
+                    _dedupe_outputs(msgs)
             if data.get("model") in ("auto", "auto-fast", "auto-agent"):
-                _trim_history(data.get("messages"))
                 job = _job(data)
-                data["model"] = _choose(data, job)
-                _remember_job(data.get("litellm_call_id"), job)
+                task = _task_key(data)
+                data["model"] = _choose(data, job, task)
+                _remember_job(data.get("litellm_call_id"), job, task)
             if str(data.get("model", "")).startswith("local-"):
                 # Offline models on this CPU: hidden thinking takes minutes, so switch it off.
                 data["thinking"] = {"type": "disabled"}

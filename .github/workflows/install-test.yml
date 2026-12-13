@@ -54,6 +54,17 @@ jobs:
           for k in ('auto', 'auto-fast', 'auto-agent'):
               m = u._choose({'model': k, 'messages': [{'role': 'user', 'content': 'hi'}], 'tools': [1]}); print(k, m)
               assert m.startswith('kilo-'), m"
+          env -i HOME=/nonexistent PATH="$PATH" ~/.local/share/claude-free-proxy/venv/bin/python -c "
+          import usage_logger as u
+          out = '\n'.join([f't.py::test_{i} PASSED' for i in range(200)] + ['t.py::test_x FAILED', 'E   assert 1 == 2', '1 failed, 200 passed'])
+          f = u._filter_output('python -m pytest -v', out); print(len(out), '->', len(f))
+          assert 'test_x FAILED' in f and 'assert 1 == 2' in f and '1 failed, 200 passed' in f and len(f) < len(out) / 4
+          body = 'x = 1\n' * 200
+          m = [{'role': 'assistant', 'content': [{'type': 'tool_use', 'id': i, 'name': 'Read', 'input': {'file_path': 'a.py'}}]} if j % 2 == 0 else
+               {'role': 'user', 'content': [{'type': 'tool_result', 'tool_use_id': i, 'content': body}]} for i in 'ab' for j in (0, 1)]
+          u._dedupe_outputs(m); assert m[1]['content'][0]['content'] == body and 'Exactly the same' in m[3]['content'][0]['content']
+          u._mark_busy('munito-glm', '503 x'); u._mark_busy('munito-deepseek', '503 x'); assert not u._available('munito-qwen', {})
+          print('filters, duplicates and provider breaker ok')"
 
       - name: Internet search (Wikipedia without a key)
         run: |
