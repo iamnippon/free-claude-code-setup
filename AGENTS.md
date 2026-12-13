@@ -90,6 +90,11 @@ Explain things simply: the user may not be technical.
   %LOCALAPPDATA%\FreeClaudeCode\bin (on the user PATH; each runs `wsl.exe -d Ubuntu --cd "%CD%" -e /bin/bash -ic "cmd \"$@\""`)
   and "Claude Launcher" shortcuts (Desktop, Start menu; wslg.exe if present). FCC_REMOVE=1 removes the Windows parts,
   FCC_TEST=1 skips WSL (CI), FCC_DISTRO picks a distro.
+- ECC-style add-ons (Claude Free only): `/tdd` (~/.claude-free/commands/tdd.md, batch tests: one failing run, fix,
+  one full run; a one-test-at-a-time version cost 2.6x the tokens), `claude-free-check` (PostToolUse hook on
+  Edit|Write|MultiEdit; syntax check only, exit 2 + stderr on error, silent otherwise; never runs project code), and
+  `_add_fix_hints` in usage_logger.py (first failure of each kind gets one `[Claude Free tip: …]`; runs last, after
+  dedupe; deterministic). The full ECC pack is not installed: its rules alone are ~5K tokens per request.
 - Token saving in usage_logger.py runs in this order for auto/paid requests: `_filter_outputs` (command-aware
   filters for test/install/build output by the Bash command; drops noise lines only, keeps errors/summary and the last
   15 lines, notes what it hid; skips outputs < 1,500 chars or saving < 10%), `_trim_history`, then `_dedupe_outputs`

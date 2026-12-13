@@ -485,6 +485,12 @@ Each command uses its own settings folder (`~/.claude-free`, `~/.claude-local`),
 
 ## Version history
 
+### Unreleased: test-first coding add-ons (ideas from ECC)
+Three small add-ons for coding with Claude Free, based on ideas from [ECC](https://github.com/affaan-m/ECC) but written small, because the full pack would add about 5,000 tokens to every request:
+- **`/tdd <task>`**: build or fix something test-first. The AI writes the tests for everything the task needs, checks that they fail, fixes the code (never the tests), then runs the whole suite once. In a test with two bugs and a new function, it used 10 requests instead of 12 and 16% less input than a plain request, wrote 16 tests, and passed all 8 hidden checks.
+- **Quick check after every edit**: when the AI edits a Python, JavaScript, shell, JSON, YAML, TOML, XML, PHP, Ruby or Go file, that language's own fast checker looks at the file at once. A syntax error goes straight back to the AI; a good file costs nothing.
+- **Build-error hints**: the first time a command fails with a known kind of error (Python traceback, pytest, Node/npm, TypeScript, Rust, Java/Kotlin build, Go, missing command, permission), the AI gets one short hint on how to read that error, e.g. "read the LAST traceback line first". Each hint is sent once per task.
+
 ### Unreleased: smarter token saving (ideas from OmniRoute)
 Four ideas borrowed from the open-source [OmniRoute](https://github.com/diegosouzapw/OmniRoute) gateway, written for this translator:
 - **Noisy command output is filtered.** Long output from tests, installs and builds loses the lines nobody needs: passing tests, download progress, "Requirement already satisfied", colour codes, lines repeated hundreds of times. Errors, warnings, failures and the final summary are always kept, and a note says how many lines were hidden. A `pytest -v` run with 300 passing tests went from 10,039 to 1,690 characters.

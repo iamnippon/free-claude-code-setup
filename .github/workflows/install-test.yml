@@ -70,7 +70,15 @@ jobs:
               asyncio.run(u.usage_logger_instance.async_pre_call_hook(None, None, {'model': 'abliteration', 'messages': []}, 'x')); raise SystemExit('sudo without a key was not stopped')
           except Exception as e:
               assert getattr(e, 'status_code', 0) == 400 and 'abliteration.ai key' in e.detail, e
-          print('sudo without a key: clear message')"
+          print('sudo without a key: clear message')
+          m = [{'role': 'assistant', 'content': [{'type': 'tool_use', 'id': 't', 'name': 'Bash', 'input': {'command': 'python3 a.py'}}]},
+               {'role': 'user', 'content': [{'type': 'tool_result', 'tool_use_id': 't', 'is_error': True, 'content': 'Traceback (most recent call last):\nModuleNotFoundError: x'}]}]
+          u._add_fix_hints(m); assert 'Claude Free tip' in m[1]['content'][0]['content']; print('error hint ok')"
+          test -f ~/.claude-free/commands/tdd.md
+          d=$(mktemp -d); printf 'def f(:\n' > $d/bad.py; printf 'x = 1\n' > $d/ok.py
+          rc=0; echo "{\"tool_input\":{\"file_path\":\"$d/bad.py\"}}" | ~/.local/bin/claude-free-check 2>/dev/null || rc=$?; test "$rc" -eq 2
+          echo "{\"tool_input\":{\"file_path\":\"$d/ok.py\"}}" | ~/.local/bin/claude-free-check
+          grep -q claude-free-check ~/.claude-free/settings.json && echo "edit check ok"
 
       - name: Internet search (Wikipedia without a key)
         run: |

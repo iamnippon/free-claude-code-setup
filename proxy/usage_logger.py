@@ -603,6 +603,74 @@ def _filter_outputs(messages):
                     _set_result_text(b, new)
 
 
+# ---------------- build-error hints (idea from ECC's build-error-resolver agents) ----------------
+# When a command fails, the first failure of each kind in a task gets ONE short hint for that kind of error,
+# e.g. "read the last traceback line first" or "fix the first TypeScript error, later ones follow from it".
+# Free models otherwise often read a long log from the top and fix the wrong thing. Hints are added to the
+# failed output itself, only to the first one of each kind, so the conversation stays the same between
+# steps (cache) and each hint is sent once. Old outputs are trimmed later as usual.
+_HINTS = [
+    ("missing-command", re.compile(r"command not found|: not found$|No such file or directory.*(bin/|\./)", re.M),
+     "The program is not installed or not on PATH. Check once with `which NAME`; use the project's own runner "
+     "(npm run …, .venv/bin/python …, ./gradlew …) instead of guessing other names."),
+    ("permission", re.compile(r"Permission denied|EACCES", re.I),
+     "Don't use sudo. Make sure the path is inside the project; run scripts with `bash script.sh` or `chmod +x` them."),
+    ("pytest", re.compile(r"short test summary info|^=+ FAILURES =+$|^E\s{3}", re.M),
+     "Read the first `E   ` lines and the values in the failing assert. Fix the code, not the test (unless the test is "
+     "clearly wrong). Re-run only the failing test (`pytest path::test_name -q`) before the whole suite."),
+    ("node", re.compile(r"npm (ERR!|error)|Cannot find module|ERR_MODULE_NOT_FOUND|node:internal"),
+     "Read the first error line and its file:line; ignore `npm warn` lines. `Cannot find module`: run `npm install` in "
+     "the folder that has package.json, or fix the import path."),
+    ("python", re.compile(r"Traceback \(most recent call last\)|^\w+(Error|Exception): ", re.M),
+     "Read the LAST line of the traceback first (the real error), then the last `File \"…\"` line that is in this "
+     "project. ModuleNotFoundError: install into the project's virtual environment, not globally."),
+    ("typescript", re.compile(r"error TS\d+:"),
+     "Fix the FIRST TypeScript error (file(line,col)); many later ones follow from it. Re-check with `npx tsc --noEmit`."),
+    ("rust", re.compile(r"error\[E\d+\]"),
+     "Fix errors from the top. rustc's `help:` line under an error is usually the exact fix."),
+    ("java", re.compile(r"\.java:\[?\d+|BUILD FAILURE|BUILD FAILED|Execution failed for task"),
+     "Find the first `error:` with a file and line (…java:[line,col] or e: …kt:line); the lines after BUILD FAILED are "
+     "only a summary. Re-run the same build task after fixing."),
+    ("go", re.compile(r"\.go:\d+:\d+:"),
+     "Fix the first file.go:line:col error. `declared and not used` / `imported and not used`: remove that name."),
+]
+_HINT_TAG = "\n[Claude Free tip: "
+
+
+def _hint_for(cmd, text):
+    blob = text[-6000:]
+    for kind, rx, tip in _HINTS:
+        if rx.search(blob) or (kind == "pytest" and "pytest" in cmd and "failed" in blob):
+            return kind, tip
+    return None, None
+
+
+def _add_fix_hints(messages):
+    calls, given = _tool_calls(messages), set()
+    for m in messages:
+        if not (isinstance(m, dict) and isinstance(m.get("content"), list)):
+            continue
+        for b in m["content"]:
+            if not (isinstance(b, dict) and b.get("type") == "tool_result"):
+                continue
+            name, inp = calls.get(b.get("tool_use_id"), ("", {}))
+            if name != "Bash":
+                continue
+            c = b.get("content")
+            if isinstance(c, list) and sum(1 for x in c if isinstance(x, dict) and x.get("type") == "text") != 1:
+                continue
+            text = _result_text(c)
+            if not (b.get("is_error") or _FAIL_TEXT.search(text[-4000:])):
+                continue
+            kind, tip = _hint_for(inp.get("command", ""), text)
+            if not kind or kind in given:
+                continue
+            given.add(kind)            # first failure of this kind (even if trimmed): the hint goes there only
+            if text.startswith(("[old ", "[Exactly the same")) or _HINT_TAG in text:
+                continue
+            _set_result_text(b, text + _HINT_TAG + tip + "]")
+
+
 # ---------------- the same output twice: send it once ----------------
 # Reading a file again (or re-running the same command) gives the same text. The LATER copy becomes a
 # short note pointing to the earlier one, so the start of the conversation doesn't change (cache stays
@@ -819,6 +887,7 @@ class UsageLogger(CustomLogger):
                     _filter_outputs(msgs)
                     _trim_history(msgs)       # every token counts against the free quota (or costs money)
                     _dedupe_outputs(msgs)
+                    _add_fix_hints(msgs)
             if data.get("model") in ("auto", "auto-fast", "auto-agent"):
                 job = _job(data)
                 task = _task_key(data)

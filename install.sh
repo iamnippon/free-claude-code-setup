@@ -211,6 +211,10 @@ for src, dst, hud in (("claude-free-settings.json", free_dir, True), ("claude-lo
     pre = cur["hooks"].setdefault("PreToolUse", []) if hud else []
     if not any("claude-free-fixpath" in h.get("command", "") for e in pre for h in e.get("hooks", [])):
         pre.append({"matcher": "Bash", "hooks": [{"type": "command", "command": os.path.join(bin_dir, "claude-free-fixpath"), "timeout": 5}]})
+    # quick syntax check of each file right after the AI edits it; silent when the file is fine (Claude Free only)
+    post = cur["hooks"].setdefault("PostToolUse", []) if hud else []
+    if not any("claude-free-check" in h.get("command", "") for e in post for h in e.get("hooks", [])):
+        post.append({"matcher": "Edit|Write|MultiEdit", "hooks": [{"type": "command", "command": os.path.join(bin_dir, "claude-free-check"), "timeout": 10}]})
     # project map at session start, kept outside the project (Claude Free only)
     start = cur["hooks"].setdefault("SessionStart", []) if hud else []
     if not any("claude-free-map" in h.get("command", "") for e in start for h in e.get("hooks", [])):
@@ -241,7 +245,7 @@ install -m 755 "$REPO_DIR"/bin/claude-launcher "$REPO_DIR"/bin/claude-launcher-g
   "$REPO_DIR"/bin/claude-free-usage "$REPO_DIR"/bin/claude-free-statusline "$REPO_DIR"/bin/claude-free-keys \
   "$REPO_DIR"/bin/claude-free-service "$REPO_DIR"/bin/claude-free-splash \
   "$REPO_DIR"/bin/claude-free-map "$REPO_DIR"/bin/claude-continue "$REPO_DIR"/bin/claude-peek \
-  "$REPO_DIR"/bin/claude-make "$REPO_DIR"/bin/claude-write "$REPO_DIR"/bin/claude-free-taskcost "$REPO_DIR"/bin/claude-free-fixpath \
+  "$REPO_DIR"/bin/claude-make "$REPO_DIR"/bin/claude-write "$REPO_DIR"/bin/claude-free-taskcost "$REPO_DIR"/bin/claude-free-fixpath "$REPO_DIR"/bin/claude-free-check \
   "$REPO_DIR"/bin/claude-free-setup "$REPO_DIR"/bin/claude-search "$BIN/"
 # "read files cheaply" tips for Free and Offline (a marked block in their CLAUDE.md; your own text is kept)
 for D in "$KEY_DIR" "$LOCAL_DIR"; do
@@ -260,7 +264,7 @@ cp "$REPO_DIR/config/agents/explorer.md" "$KEY_DIR/agents/explorer.md"
 for D in "$HOME/.claude" "$KEY_DIR" "$LOCAL_DIR"; do
   mkdir -p "$D/commands" && cp "$REPO_DIR/config/commands/savepoint.md" "$D/commands/savepoint.md"
 done
-cp "$REPO_DIR/config/commands/sudo.md" "$KEY_DIR/commands/sudo.md"   # /sudo: a task on abliteration.ai (paid, opt-in)
+cp "$REPO_DIR/config/commands/sudo.md" "$REPO_DIR/config/commands/tdd.md" "$KEY_DIR/commands/"   # /sudo: a task on abliteration.ai (paid, opt-in)
 mkdir -p "$HOME/.config/claude-launcher"
 cp "$REPO_DIR/shell/claude-free.sh" "$HOME/.config/claude-free/claude-free.sh"
 if [[ "$IS_MAC" == 1 ]]; then
