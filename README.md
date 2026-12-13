@@ -1,6 +1,6 @@
 # TokenQuest: free AI coding for Claude Code. Almost 1 billion free tokens a month, no credit card 🎮
 
-[![Version 3.1](https://img.shields.io/badge/version-3.1-39ff88)](https://github.com/iamnippon/tokenquest/releases) [![MIT licence](https://img.shields.io/badge/licence-MIT-blue)](LICENSE) [![Tests](https://github.com/iamnippon/tokenquest/actions/workflows/install-test.yml/badge.svg)](https://github.com/iamnippon/tokenquest/actions/workflows/install-test.yml) ![Linux · macOS · Windows](https://img.shields.io/badge/runs%20on-Linux%20%C2%B7%20macOS%20%C2%B7%20Windows-ffd166) ![No credit card](https://img.shields.io/badge/credit%20card-not%20needed-ff9f1c)
+[![Version 3.2](https://img.shields.io/badge/version-3.2-39ff88)](https://github.com/iamnippon/tokenquest/releases) [![MIT licence](https://img.shields.io/badge/licence-MIT-blue)](LICENSE) [![Tests](https://github.com/iamnippon/tokenquest/actions/workflows/install-test.yml/badge.svg)](https://github.com/iamnippon/tokenquest/actions/workflows/install-test.yml) ![Linux · macOS · Windows](https://img.shields.io/badge/runs%20on-Linux%20%C2%B7%20macOS%20%C2%B7%20Windows-ffd166) ![No credit card](https://img.shields.io/badge/credit%20card-not%20needed-ff9f1c)
 
 **TokenQuest** lets you use **Claude Code** (the AI coding assistant) with **8 free AI providers**, or completely **offline**, from a game-style launcher. **No credit card, no paid plan.** Your **Claude Pro** login stays separate, so you save Pro for the hard work.
 
@@ -19,9 +19,9 @@
 
 <sub>▶ [Watch a real task from start to finish](docs/demo.mp4) (recorded with version 2, before the new name)</sub>
 
-### 🆕 New in 3.1 and 3.0
+### 🆕 New in 3.2, 3.1 and 3.0
 
-- **New since 3.1: it learns which AI works best on your computer** and picks that one first (run the install line again to get it). See [Power boosts](#-power-boosts-what-tokenquest-adds-to-claude-code).
+- **3.2: it learns which AI works best on your computer** and picks that one first. See [Power boosts](#-power-boosts-what-tokenquest-adds-to-claude-code).
 - **3.1, Windows fixes:** the Claude terminal no longer closes by itself after a few seconds, and updating cleanly replaces the old version without using more space each time. [Details](#version-31-windows-fixes)
 
 - **New name: TokenQuest.** Same commands, same keys, nothing to redo: just run the install line again to update.
@@ -594,7 +594,7 @@ TokenQuest is an independent project. It is not made by, or affiliated with, Ant
 
 ## Version history
 
-### Since 3.1 (included when you update; next release)
+### Version 3.2: learns which AI works best
 - **Learns which AI works best on your computer.** After each step it notes whether the command or test that AI ran worked, whether the AI errored or timed out, and how fast it was, and tries the better AI first next time. Saved in `~/.claude-free/learned.json` (names and numbers only), recent use counts most, old results fade. Steps blocked by a permission prompt don't count against the AI. `claude-free-usage --learned` shows it. Tested: two live coding tasks passed (8 and 10 tests, 49 s and 36 s) while it recorded the results.
 - **README: a Power boosts section** listing everything TokenQuest adds, with credit to OmniRoute and ECC for the ideas they inspired.
 
