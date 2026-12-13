@@ -166,7 +166,7 @@ def read_doc(path, ext):
         text = run(["pdftotext", "-layout", path, "-"]) if shutil.which("pdftotext") else ""
         if not shutil.which("pdftotext"):
             return "(pdftotext is not installed: install poppler-utils, or Read the PDF as images)"
-        head = f"PDF, {pages.group(1) if pages else '?'} pages."
+        head = f"PDF, {pages.group(1) if pages else '?'} page{'' if pages and pages.group(1) == '1' else 's'}."
         if len(text.strip()) < 40 * max(1, int(pages.group(1)) if pages else 1):
             ocr = ocr_pdf(path, int(pages.group(1)) if pages else 1)
             if ocr:

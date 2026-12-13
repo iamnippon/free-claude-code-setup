@@ -153,6 +153,12 @@ PROVIDER = {"gemini-lite": "gemini", "vision-gemini": "gemini", "gemma": "gemini
             "cf-oss-120b": "cloudflare", "cf-glm-flash": "cloudflare",
             "kilo-nemotron": "kilo", "kilo-muse": "kilo", "kilo-auto": "kilo",
             "nova-lite": "nova", "nova-pro": "nova"}
+NO_PAID_KEY = ("/sudo needs an abliteration.ai key, and none is saved yet. Nothing was sent or charged. "
+               "abliteration.ai is a PAID service. To add a key: open the Claude Launcher -> API KEYS -> abliteration.ai (PAID), "
+               "or run claude-free-keys in a terminal. Without /sudo, Claude Free keeps using the free models.")
+PAID_KEY_NOT_LOADED = ("/sudo: your abliteration.ai key was saved after the translator started, so it isn't loaded yet. "
+                       "Nothing was sent or charged. Run: claude-free-service restart  (then try /sudo again). "
+                       "Saving keys with the launcher's API KEYS screen or claude-free-keys restarts it for you.")
 PAID = {"abliteration"}   # opt-in paid models: never chosen automatically (they are not in STRENGTHS)
 ACCOUNT_WIDE = {"openrouter", "cloudflare", "kilo"}   # one limit for the whole account (Kilo: per internet address)
 USED_UP_FILE = os.path.expanduser("~/.claude-free/used-up.json")
@@ -794,6 +800,11 @@ def _hide_spaced_cwd(data):
 
 class UsageLogger(CustomLogger):
     async def async_pre_call_hook(self, user_api_key_dict, cache, data, call_type):
+        if data.get("model") in PAID and os.environ.get("ABLITERATION_API_KEY", "no-key-saved") == "no-key-saved":
+            # say what is wrong in plain words (a 400 is not retried; a raw 401 was retried 4 times and unclear)
+            from fastapi import HTTPException
+            saved = os.path.isfile(os.path.expanduser("~/.claude-free/abliteration-key"))
+            raise HTTPException(status_code=400, detail=PAID_KEY_NOT_LOADED if saved else NO_PAID_KEY)
         try:
             paid = data.get("model") in PAID
             for k in ("system", "messages", "tools"):

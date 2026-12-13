@@ -64,7 +64,13 @@ jobs:
                {'role': 'user', 'content': [{'type': 'tool_result', 'tool_use_id': i, 'content': body}]} for i in 'ab' for j in (0, 1)]
           u._dedupe_outputs(m); assert m[1]['content'][0]['content'] == body and 'Exactly the same' in m[3]['content'][0]['content']
           u._mark_busy('munito-glm', '503 x'); u._mark_busy('munito-deepseek', '503 x'); assert not u._available('munito-qwen', {})
-          print('filters, duplicates and provider breaker ok')"
+          print('filters, duplicates and provider breaker ok')
+          import asyncio
+          try:
+              asyncio.run(u.usage_logger_instance.async_pre_call_hook(None, None, {'model': 'abliteration', 'messages': []}, 'x')); raise SystemExit('sudo without a key was not stopped')
+          except Exception as e:
+              assert getattr(e, 'status_code', 0) == 400 and 'abliteration.ai key' in e.detail, e
+          print('sudo without a key: clear message')"
 
       - name: Internet search (Wikipedia without a key)
         run: |

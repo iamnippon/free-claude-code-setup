@@ -491,12 +491,14 @@ Four ideas borrowed from the open-source [OmniRoute](https://github.com/diegosou
 - **The same output is sent once.** Reading an unchanged file again, or getting exactly the same output twice, sends a short "same as above" note instead. The earlier copy stays as it was, so the provider's cache keeps working.
 - **One model per task.** Once a model has answered a step, the rest of the task stays on it while it works and is good enough for the job. Switching mid-task throws away the cache and makes the new model re-read everything. A failed step, a used-up quota, or a job that needs a clearly better coder still moves it on.
 - **A provider that is down is skipped as a whole.** When 2 models of one provider give server errors within 2 minutes, all its models are skipped for 1–15 minutes, instead of being tried one by one. On OpenRouter, Cloudflare and Kilo, where the limit covers the whole account, one "too many requests" is enough.
+- `claude-write` now understands page counts in words ("a one-page essay", "two page summary", "a single page"), so it fixes the length itself. It also says "1 page", not "1 pages".
 - Measured: a real bug-fix task that installs packages and runs 301 tests sent 14% less conversation text. The gain grows with the number of test, build and install runs in a task. Tasks that only read documents don't change.
 
 ### Unreleased: abliteration.ai with /sudo (paid, opt-in)
 - **New optional provider: abliteration.ai**, a less filtered model (it doesn't refuse as often). **It is PAID**: about $1 per million tokens in and $3 out ([pricing](https://abliteration.ai/pricing)). A free account needs no card and may come with a little trial credit, but a whole Claude Code task uses many requests, so expect to buy credit. Everything else in this project stays free.
 - **Used only when you ask for it:** type `/sudo <task>` in Claude Free and that task goes to abliteration.ai. Claude Free never picks it by itself and never uses it as a backup. To use it for a whole session: `CLAUDE_FREE_MODEL=abliteration claude-free`.
 - **Spends as little as possible:** old command output is shortened before it's re-sent (the same token diet as the free models), and Claude Code's cache markers are kept, so repeated input costs $0.10 instead of $1 per million tokens.
+- **`/sudo` without a loaded key** now says so in plain words, and nothing is sent or charged: either "no key saved yet" (with where to add one), or "saved after the translator started: run `claude-free-service restart`".
 - **Add the key** in the launcher's **🔑 API KEYS → abliteration.ai (PAID)** screen (it has the steps; SAVE & TEST sends one tiny paid request), or with `claude-free-keys`. Without a key, `/sudo` just says the key is missing: nothing is sent with any other key.
 - Tested without a key: normal Claude Free requests still go to the free models, `/sudo` goes to abliteration.ai, and the translator never chose it for any job.
 

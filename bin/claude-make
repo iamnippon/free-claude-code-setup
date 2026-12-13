@@ -576,7 +576,7 @@ def main():
             browser_render(src, doc, real, ext[1:])
         if ext == ".pdf":
             m = re.search(r"Pages:\s+(\d+)", subprocess.run(["pdfinfo", real], capture_output=True, text=True).stdout) if shutil.which("pdfinfo") else None
-            info = f"{m.group(1)} pages" if m else ""
+            info = f"{m.group(1)} page{'' if m.group(1) == '1' else 's'}" if m else ""
             if m and int(m.group(1)) > 1 and shutil.which("pdftotext") and "\\pagebreak" not in text and "page-break" not in text:
                 n = int(m.group(1))
                 pages = subprocess.run(["pdftotext", "-layout", real, "-"], capture_output=True, text=True).stdout.split("\f")

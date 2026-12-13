@@ -89,6 +89,24 @@ def remember(path):
             f.write(os.path.realpath(path) + "\n")
 
 
+NUMBER_WORDS = {"one": 1, "single": 1, "a": 1, "an": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6,
+                "seven": 7, "eight": 8, "nine": 9, "ten": 10, "half a": None}
+
+
+def wanted_pages(request):
+    """'3 pages', '3-page', 'one-page', 'a single page', 'two page essay' -> the number; None if not said."""
+    m = re.search(r"\b(\d+|one|single|two|three|four|five|six|seven|eight|nine|ten|an?)[\s-]+pages?\b", request, re.I)
+    if not m:
+        return None
+    w = m.group(1).lower()
+    if w in ("a", "an"):    # "a page about X" is one page; "on a page" / "per page" are not about length
+        before = request[:m.start()].lower().rstrip()
+        if before.endswith(("on", "per", "each", "every", "the", "this", "that", "of", "to", "in")):
+            return None
+    n = int(w) if w.isdigit() else NUMBER_WORDS.get(w)
+    return n if n and 0 < n <= 200 else None
+
+
 def build(src, out, pages=None):
     r = subprocess.run([MAKE, src, out] + (["--pages", str(pages)] if pages else []), capture_output=True, text=True)
     msg = (r.stdout + r.stderr).strip().splitlines()
@@ -108,8 +126,7 @@ def main():
     if not (os.path.realpath(out) + os.sep).startswith(here + os.sep):
         sys.exit("claude-write: the output must be inside the current folder.")
     kind = kind_of(ext)
-    pages = re.search(r"(\d+)[\s-]*pages?\b", request, re.I)
-    want = int(pages.group(1)) if pages else None
+    want = wanted_pages(request)
     length = f" Length: about {want * WORDS_PER_PAGE} words in total (it must fill {want} A4 pages)." if want and kind == "doc" else ""
     prompt = f"Request: {request}\n\n{GUIDE[kind]}{length}"
     t0 = time.time()
@@ -128,7 +145,7 @@ def main():
         ok, result = build(src, out, fit)
         if not ok:
             sys.exit(f"claude-write: {result}")
-        got = re.search(r": (\d+) pages", result)
+        got = re.search(r": (\d+) pages?\b", result)
         if want and ext == ".pdf" and got and int(got.group(1)) != want:
             n = int(got.group(1))
             words = len(re.findall(r"\w+", text))
