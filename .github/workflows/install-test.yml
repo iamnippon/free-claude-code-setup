@@ -188,8 +188,8 @@ jobs:
             if (-not (Test-Path $l)) { throw "no shortcut $l" }
             $s = $sh.CreateShortcut($l); "$l -> $($s.TargetPath) $($s.Arguments) | $($s.IconLocation)"
             if ($s.Arguments -notmatch 'claude-launcher') { throw 'shortcut does not start the launcher' }
-            if ($s.TargetPath -like '*wslg.exe' -and $s.Arguments -notmatch ' -- /bin/bash ') { throw 'wslg.exe needs -- before the command (it has no -e)' }
-            if ($s.TargetPath -like '*\wsl.exe' -and $s.Arguments -notmatch ' -e /bin/bash ') { throw 'wsl.exe needs -e before the command' }
+            if ($s.Arguments -match '(^|\s)-e\s') { throw 'shortcut uses -e: wslg.exe rejects it, use --' }
+            if ($s.Arguments -notmatch ' -- /bin/bash ') { throw 'shortcut needs -- before the command' }
           }
           if (-not (Test-Path (Join-Path $env:LOCALAPPDATA 'FreeClaudeCode\claude-launcher.ico'))) { throw 'no icon' }
       - name: Same script the way users run it (irm | iex), then remove

@@ -208,14 +208,14 @@ wsl.exe -d {DISTRO} --cd "%D%" -e /bin/bash -ic "{CMD} \"$@\"" {CMD} %*
     # wslg.exe opens Linux windows without an extra black console window (newer WSL); wsl.exe is the fallback.
     $wslg = Join-Path $env:ProgramFiles 'WSL\wslg.exe'
     $target = if (Test-Path $wslg) { $wslg } else { Join-Path $env:SystemRoot 'System32\wsl.exe' }
-    # wslg.exe has no -e option (it shows its help box instead): it takes "--" before the command. wsl.exe takes -e.
-    $run = if ($target -like '*wslg.exe') { '--' } else { '-e' }
+    # wslg.exe does NOT accept -e/--exec (it shows a usage box); "--" works for both wslg.exe and wsl.exe
+    # (tested on Windows 11, WSL 3.0.5 / WSLg 1.0.79).
     $shell = New-Object -ComObject WScript.Shell
     foreach ($l in $Links) {
         New-Item -ItemType Directory -Force -Path (Split-Path $l) | Out-Null
         $s = $shell.CreateShortcut($l)
         $s.TargetPath = $target
-        $s.Arguments = "-d $Distro --cd ~ $run /bin/bash -lc `"exec ~/.local/bin/claude-launcher`""
+        $s.Arguments = "-d $Distro --cd ~ -- /bin/bash -lc `"exec ~/.local/bin/claude-launcher`""
         $s.WorkingDirectory = $env:USERPROFILE
         $s.Description = 'Claude Launcher: Claude Free, Pro and Offline'
         $s.WindowStyle = 7          # minimized: only the launcher window shows

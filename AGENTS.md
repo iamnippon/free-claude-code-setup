@@ -88,7 +88,8 @@ Explain things simply: the user may not be technical.
   `curl | bash` line in CMD). It installs WSL/Ubuntu (`wsl --install -d Ubuntu --web-download --no-launch`), makes the
   Ubuntu user and systemd via a root script file (`wsl -u root`), runs setup.sh inside Ubuntu, then writes .cmd shims to
   %LOCALAPPDATA%\FreeClaudeCode\bin (on the user PATH; each runs `wsl.exe -d Ubuntu --cd "%CD%" -e /bin/bash -ic "cmd \"$@\""`)
-  and "Claude Launcher" shortcuts (Desktop, Start menu; wslg.exe if present). FCC_REMOVE=1 removes the Windows parts,
+  and "Claude Launcher" shortcuts (Desktop, Start menu; wslg.exe if present, with `--` before the command because
+  wslg.exe rejects `-e`; wsl.exe accepts `--` too). FCC_REMOVE=1 removes the Windows parts,
   FCC_TEST=1 skips WSL (CI), FCC_DISTRO picks a distro.
 - ECC-style add-ons (Claude Free only): `/tdd` (~/.claude-free/commands/tdd.md, batch tests: one failing run, fix,
   one full run; a one-test-at-a-time version cost 2.6x the tokens), `claude-free-check` (PostToolUse hook on

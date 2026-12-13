@@ -491,7 +491,7 @@ Each command uses its own settings folder (`~/.claude-free`, `~/.claude-local`),
 ## Version history
 
 ### Unreleased: Windows Desktop shortcut fix
-- **Fixed:** the "Claude Launcher" shortcut on Windows showed a "Windows Subsystem for Linux" help box instead of opening the launcher. `wslg.exe` doesn't accept the `-e` option the shortcut used; it now uses `--`. To fix an existing install, run the Windows install line again, or run the one-line fix in the Windows section below.
+- **Fixed:** the "Claude Launcher" shortcut on Windows showed a "Windows Subsystem for Linux" help box instead of opening the launcher. `wslg.exe` doesn't accept the `-e` option the shortcut used; it now uses `--`, which works for both `wslg.exe` and `wsl.exe` (tested on a real Windows 11 PC: the shortcut opens the launcher, and all 16 Windows commands work, also from a folder with a space in its name). To fix an existing install, run the Windows install line again, or run the one-line fix in the Windows section below.
 
 ### Unreleased: test-first coding add-ons (ideas from ECC)
 Three small add-ons for coding with Claude Free, based on ideas from [ECC](https://github.com/affaan-m/ECC) but written small, because the full pack would add about 5,000 tokens to every request:
