@@ -490,31 +490,33 @@ Each command uses its own settings folder (`~/.claude-free`, `~/.claude-local`),
 
 ## Version history
 
-### Unreleased: Windows Desktop shortcut fix
-- **Fixed:** the "Claude Launcher" shortcut on Windows showed a "Windows Subsystem for Linux" help box instead of opening the launcher. `wslg.exe` doesn't accept the `-e` option the shortcut used; it now uses `--`, which works for both `wslg.exe` and `wsl.exe` (tested on a real Windows 11 PC: the shortcut opens the launcher, and all 16 Windows commands work, also from a folder with a space in its name). To fix an existing install, run the Windows install line again, or run the one-line fix in the Windows section below.
+### Version 2.9: smarter token saving, test-first coding, /sudo, and Windows shortcut fix
 
-### Unreleased: test-first coding add-ons (ideas from ECC)
-Three small add-ons for coding with Claude Free, based on ideas from [ECC](https://github.com/affaan-m/ECC) but written small, because the full pack would add about 5,000 tokens to every request:
-- **`/tdd <task>`**: build or fix something test-first. The AI writes the tests for everything the task needs, checks that they fail, fixes the code (never the tests), then runs the whole suite once. In a test with two bugs and a new function, it used 10 requests instead of 12 and 16% less input than a plain request, wrote 16 tests, and passed all 8 hidden checks.
-- **Quick check after every edit**: when the AI edits a Python, JavaScript, shell, JSON, YAML, TOML, XML, PHP, Ruby or Go file, that language's own fast checker looks at the file at once. A syntax error goes straight back to the AI; a good file costs nothing.
-- **Build-error hints**: the first time a command fails with a known kind of error (Python traceback, pytest, Node/npm, TypeScript, Rust, Java/Kotlin build, Go, missing command, permission), the AI gets one short hint on how to read that error, e.g. "read the LAST traceback line first". Each hint is sent once per task.
-
-### Unreleased: smarter token saving (ideas from OmniRoute)
+**Smarter token saving (ideas from OmniRoute)**
 Four ideas borrowed from the open-source [OmniRoute](https://github.com/diegosouzapw/OmniRoute) gateway, written for this translator:
 - **Noisy command output is filtered.** Long output from tests, installs and builds loses the lines nobody needs: passing tests, download progress, "Requirement already satisfied", colour codes, lines repeated hundreds of times. Errors, warnings, failures and the final summary are always kept, and a note says how many lines were hidden. A `pytest -v` run with 300 passing tests went from 10,039 to 1,690 characters.
 - **The same output is sent once.** Reading an unchanged file again, or getting exactly the same output twice, sends a short "same as above" note instead. The earlier copy stays as it was, so the provider's cache keeps working.
 - **One model per task.** Once a model has answered a step, the rest of the task stays on it while it works and is good enough for the job. Switching mid-task throws away the cache and makes the new model re-read everything. A failed step, a used-up quota, or a job that needs a clearly better coder still moves it on.
 - **A provider that is down is skipped as a whole.** When 2 models of one provider give server errors within 2 minutes, all its models are skipped for 1–15 minutes, instead of being tried one by one. On OpenRouter, Cloudflare and Kilo, where the limit covers the whole account, one "too many requests" is enough.
-- `claude-write` now understands page counts in words ("a one-page essay", "two page summary", "a single page"), so it fixes the length itself. It also says "1 page", not "1 pages".
 - Measured: a real bug-fix task that installs packages and runs 301 tests sent 14% less conversation text. The gain grows with the number of test, build and install runs in a task. Tasks that only read documents don't change.
 
-### Unreleased: abliteration.ai with /sudo (paid, opt-in)
+**Test-first coding add-ons (ideas from ECC)**
+Three small add-ons for coding with Claude Free, based on ideas from [ECC](https://github.com/affaan-m/ECC) but written small, because the full pack would add about 5,000 tokens to every request:
+- **`/tdd <task>`**: build or fix something test-first. The AI writes the tests for everything the task needs, checks that they fail, fixes the code (never the tests), then runs the whole suite once. In a test with two bugs and a new function, it used 10 requests instead of 12 and 16% less input than a plain request, wrote 16 tests, and passed all 8 hidden checks.
+- **Quick check after every edit**: when the AI edits a Python, JavaScript, shell, JSON, YAML, TOML, XML, PHP, Ruby or Go file, that language's own fast checker looks at the file at once. A syntax error goes straight back to the AI; a good file costs nothing.
+- **Build-error hints**: the first time a command fails with a known kind of error (Python traceback, pytest, Node/npm, TypeScript, Rust, Java/Kotlin build, Go, missing command, permission), the AI gets one short hint on how to read that error, e.g. "read the LAST traceback line first". Each hint is sent once per task.
+
+**abliteration.ai with /sudo (paid, opt-in)**
 - **New optional provider: abliteration.ai**, a less filtered model (it doesn't refuse as often). **It is PAID**: about $1 per million tokens in and $3 out ([pricing](https://abliteration.ai/pricing)). A free account needs no card and may come with a little trial credit, but a whole Claude Code task uses many requests, so expect to buy credit. Everything else in this project stays free.
 - **Used only when you ask for it:** type `/sudo <task>` in Claude Free and that task goes to abliteration.ai. Claude Free never picks it by itself and never uses it as a backup. To use it for a whole session: `CLAUDE_FREE_MODEL=abliteration claude-free`.
 - **Spends as little as possible:** old command output is shortened before it's re-sent (the same token diet as the free models), and Claude Code's cache markers are kept, so repeated input costs $0.10 instead of $1 per million tokens.
 - **`/sudo` without a loaded key** now says so in plain words, and nothing is sent or charged: either "no key saved yet" (with where to add one), or "saved after the translator started: run `claude-free-service restart`".
 - **Add the key** in the launcher's **🔑 API KEYS → abliteration.ai (PAID)** screen (it has the steps; SAVE & TEST sends one tiny paid request), or with `claude-free-keys`. Without a key, `/sudo` just says the key is missing: nothing is sent with any other key.
 - Tested without a key: normal Claude Free requests still go to the free models, `/sudo` goes to abliteration.ai, and the translator never chose it for any job.
+
+**Fixes**
+- **Fixed:** the "Claude Launcher" shortcut on Windows showed a "Windows Subsystem for Linux" help box instead of opening the launcher. `wslg.exe` doesn't accept the `-e` option the shortcut used; it now uses `--`, which works for both `wslg.exe` and `wsl.exe` (tested on a real Windows 11 PC: the shortcut opens the launcher, and all 16 Windows commands work, also from a folder with a space in its name). To fix an existing install, run the Windows install line again, or run the one-line fix in the Windows section above.
+- `claude-write` now understands page counts in words ("a one-page essay", "two page summary", "a single page"), so it fixes the length itself. It also says "1 page", not "1 pages".
 
 ### Version 2.8: internet search, a bigger terminal, and a real Windows installer
 - **One-line Windows install from CMD or PowerShell** (`setup.ps1`): installs WSL and Ubuntu if missing (continues after a restart), creates the Ubuntu user, switches on WSL's background services, runs the normal installer inside Ubuntu, then makes `claude-free`, `claude-local`, `claude-launcher`, `claude-search` and the other commands work in **any CMD or PowerShell window and folder**, and puts a **Claude Launcher shortcut on the Desktop** and in the Start menu. Before, pasting the Linux line in CMD failed with "Windows Subsystem for Linux has no installed distributions", and after installing, CMD didn't know `claude-free`. The automatic tests now also run on Windows (the Windows side; GitHub's Windows machines can't run Ubuntu inside WSL).
