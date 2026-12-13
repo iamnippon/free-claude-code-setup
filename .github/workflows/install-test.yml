@@ -69,7 +69,18 @@ jobs:
           print('filters, duplicates and provider breaker ok')
           m = [{'role': 'assistant', 'content': [{'type': 'tool_use', 'id': 't', 'name': 'Bash', 'input': {'command': 'python3 a.py'}}]},
                {'role': 'user', 'content': [{'type': 'tool_result', 'tool_use_id': 't', 'is_error': True, 'content': 'Traceback (most recent call last):\nModuleNotFoundError: x'}]}]
-          u._add_fix_hints(m); assert 'Claude Free tip' in m[1]['content'][0]['content']; print('error hint ok')"
+          u._add_fix_hints(m); assert 'Claude Free tip' in m[1]['content'][0]['content']; print('error hint ok')
+          top = u._ranked('main')[0]; other = u._ranked('main')[1]
+          bad = [{'role': 'user', 'content': [{'type': 'tool_result', 'tool_use_id': 't', 'content': 'Traceback (most recent call last):\nValueError: x'}]}]
+          good = [{'role': 'user', 'content': [{'type': 'tool_result', 'tool_use_id': 't', 'content': '5 passed'}]}]
+          for i in range(40):
+              u._pending_step['a%d' % i] = ('main', top); u._learn_from_last_step('a%d' % i, bad)
+              u._pending_step['b%d' % i] = ('main', other); u._learn_from_last_step('b%d' % i, good)
+          assert u._ranked('main')[0] == other, u._ranked('main')[:2]
+          u._pending_step['p'] = ('main', other); n = u._learned['models']['main|' + other]['n_step']
+          u._learn_from_last_step('p', [{'role': 'user', 'content': [{'type': 'tool_result', 'is_error': True, 'content': 'This command requires approval'}]}])
+          assert u._learned['models']['main|' + other]['n_step'] == n
+          print('learning ok:', top, '->', other)"
           test -f ~/.claude-free/commands/tdd.md
           test -L ~/.local/bin/tokenquest && test -f ~/.config/claude-free/guide.json && test -f ~/.config/claude-free/version
           cd "$GITHUB_WORKSPACE" && cp docs/GUIDE.md /tmp/GUIDE.md && python3 scripts/make-guide-md.py && diff /tmp/GUIDE.md docs/GUIDE.md && echo "guide ok"

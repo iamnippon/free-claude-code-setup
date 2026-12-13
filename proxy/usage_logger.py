@@ -32,7 +32,7 @@ def _cached(slo, response_obj):
         return 0
 
 
-def _write(kwargs, ok, response_obj=None):
+def _write(kwargs, ok, response_obj=None, secs=None):
     try:
         slo = kwargs.get("standard_logging_object") or {}
         err = ""
@@ -54,6 +54,8 @@ def _write(kwargs, ok, response_obj=None):
         else:
             _mark_ok(slo.get("model_group") or "")
         _remember_good(kwargs.get("litellm_call_id") or slo.get("id"), slo.get("model_group") or "", ok)
+        _learn_request(_JOB_BY_CALL.get(kwargs.get("litellm_call_id") or slo.get("id") or ""), slo.get("model_group") or "",
+                       ok, err, secs, slo.get("completion_tokens") or 0)
         line = {
             "t": time.strftime("%Y-%m-%dT%H:%M:%S"),
             "group": slo.get("model_group") or "",
@@ -130,13 +132,14 @@ JOBS = {
 
 
 def _ranked(job, tokens=0):
-    """Models that can do this job, best first."""
+    """Models that can do this job, best first (fixed strengths + what was learned on this computer)."""
     w = JOBS[job]
     out = []
     for i, (name, s) in enumerate(STRENGTHS.items()):
         if job not in s["jobs"].split() or (tokens and s["ctx"] * 1000 < tokens * 1.2):
             continue
         score = sum(s.get(k, 0) * v for k, v in w.items() if k in ("code", "see", "speed", "prose", "supply"))
+        score += _learned_bonus(job, name)
         score += w.get(s["limit"], 0)      # quota that counts requests or tokens, whichever suits the job
         if s["code"] >= 5:
             score -= w.get("spare_best", 0)
@@ -373,7 +376,9 @@ def _remember_good(call_id, group, ok):
     if ok and _JOB_BY_CALL.get(call_id) in STICKY_JOBS:
         if len(_last_good) > 300:
             _last_good.clear()
+            _pending_step.clear()
         _last_good[task] = group
+        _pending_step[task] = (_JOB_BY_CALL.get(call_id), group)   # judged when the task's next step arrives
     elif not ok and _last_good.get(task) == group:
         _last_good.pop(task, None)
 
@@ -403,6 +408,129 @@ def _choose(data, job=None, task=None):
                 return name
     keyed = [n for n in names if PROVIDER.get(n) not in _NO_KEY]
     return (keyed or names)[0]   # everything used up: try the best one anyway (it will say so)
+
+
+# ---------------- learning: which AI does each job best on THIS computer ----------------
+# The strengths above are fixed estimates. On top of them the translator learns from real use and keeps it in
+# ~/.claude-free/learned.json (only model names and numbers), so it is still known after a restart:
+#   steps   after a model's step, did the command/test it ran work? (judged when the task's next step arrives:
+#           a failed tool result counts against the model that asked for it)
+#   ok      did the model answer at all, or fail with a server error/timeout? (daily limits don't count)
+#   speed   seconds per answer
+# Each is a moving average (recent use counts most). The bonus is small next to the fixed scores (at most
+# LEARN_MAX points), grows with the number of samples, and fades if a model is not used for a while
+# (half-life LEARN_HALF_LIFE days), so a bad day cannot lock a model out for good. Delete the file to start over.
+LEARN_FILE = os.path.expanduser("~/.claude-free/learned.json")
+LEARN_MAX = 5.0
+LEARN_RATE = 0.08               # weight of the newest sample in the moving averages
+LEARN_HALF_LIFE = 7 * 86400
+LEARN_SAVE_EVERY = 20           # seconds between saves
+STEP_JOBS = {"main", "fix", "agent", "long"}   # jobs whose next step shows whether they went well
+
+
+_NOT_MODELS_FAULT = re.compile(r"requires approval|Permission to use .* (has been )?denied|doesn't want to (proceed|take this action)"
+                               r"|was rejected|interrupted by user|denied by the user", re.I)
+
+
+def _learn_load():
+    try:
+        d = json.load(open(LEARN_FILE))
+        return d if isinstance(d, dict) and isinstance(d.get("models"), dict) else {"models": {}}
+    except Exception:
+        return {"models": {}}
+
+
+_learned = _learn_load()
+_learn_saved = 0.0
+_pending_step = {}   # task -> (job, model) of its last answered step, not judged yet
+
+
+def _learn_save(force=False):
+    global _learn_saved
+    if not force and time.time() - _learn_saved < LEARN_SAVE_EVERY:
+        return
+    _learn_saved = time.time()
+    try:
+        tmp = LEARN_FILE + ".tmp"
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w") as f:
+            json.dump(_learned, f, indent=0)
+        os.replace(tmp, LEARN_FILE)
+    except Exception:
+        pass
+
+
+def _learn_entry(job, model):
+    return _learned["models"].setdefault(f"{job}|{model}", {})
+
+
+def _ema(e, key, value):
+    e[key] = value if key not in e else e[key] + LEARN_RATE * (value - e[key])
+    e["n_" + key] = e.get("n_" + key, 0) + 1
+    e["t"] = int(time.time())
+
+
+def _learn_request(job, model, ok, err, secs, out_tokens):
+    """Every answer (or server failure) of a model chosen by auto."""
+    if not job or not model or model not in STRENGTHS:
+        return
+    if not ok and not any(x in (err or "") for x in _FAIL_SIGNS):
+        return                      # e.g. a bad request: not the model's fault
+    if not ok and any(x in (err or "") for x in ("daily-limit", "hourly-limit", "RouterRateLimitError")):
+        return                      # running out of free quota is handled elsewhere
+    e = _learn_entry(job, model)
+    _ema(e, "ok", 1.0 if ok else 0.0)
+    if ok and secs:
+        _ema(e, "secs", secs / (1 + out_tokens / 1000))   # long answers may take longer
+    _learn_save()
+
+
+def _learn_from_last_step(task, messages):
+    """The task's next step has arrived: did the command its last model asked for work?"""
+    job_model = _pending_step.pop(task, None) if task else None
+    last = (messages or [None])[-1]
+    if not job_model or not isinstance(last, dict) or last.get("role") != "user" or not isinstance(last.get("content"), list):
+        return
+    results = [p for p in last["content"] if isinstance(p, dict) and p.get("type") == "tool_result"]
+    if not results:
+        return                      # a new message from the person, not the result of the model's step
+    if any(_NOT_MODELS_FAULT.search(_text_of(p.get("content"))[:600]) for p in results):
+        return                      # blocked by a permission prompt or the person: says nothing about the model
+    job, model = job_model
+    if job not in STEP_JOBS or model not in STRENGTHS:
+        return
+    _ema(_learn_entry(job, model), "step", 0.0 if _last_step_failed(messages) else 1.0)
+    _learn_save()
+
+
+def _confidence(e, key):
+    n = e.get("n_" + key, 0)
+    age = max(0.0, time.time() - e.get("t", 0))
+    return n / (n + 12.0) * 0.5 ** (age / LEARN_HALF_LIFE)
+
+
+def _learned_bonus(job, model):
+    """Extra score for this model on this job from what was learned here (0 when nothing is known)."""
+    try:
+        models = _learned["models"]
+        e = models.get(f"{job}|{model}")
+        if not e:
+            return 0.0
+        bonus = 0.0
+        if "step" in e:             # better or worse than the other models doing this job here
+            others = [v["step"] for k, v in models.items() if k.startswith(job + "|") and "step" in v and v.get("n_step", 0) >= 3]
+            base = sum(others) / len(others) if len(others) >= 2 else 0.8
+            bonus += max(-4.0, min(4.0, (e["step"] - base) * 20)) * _confidence(e, "step")
+        if "ok" in e:               # only a penalty: answering is expected
+            bonus += max(-7.0, min(0.0, (e["ok"] - 0.95) * 25)) * _confidence(e, "ok")
+        if "secs" in e and JOBS[job].get("speed"):
+            times = sorted(v["secs"] for k, v in models.items() if k.startswith(job + "|") and "secs" in v and v.get("n_secs", 0) >= 3)
+            if len(times) >= 2 and e["secs"] > 0:
+                ratio = times[len(times) // 2] / e["secs"]          # >1: faster than the middle model
+                bonus += max(-1.0, min(1.0, (ratio - 1) * 2)) * JOBS[job]["speed"] / 2 * _confidence(e, "secs")
+        return max(-LEARN_MAX, min(LEARN_MAX, bonus))
+    except Exception:
+        return 0.0
 
 
 # ---------------- token saving ----------------
@@ -877,6 +1005,7 @@ class UsageLogger(CustomLogger):
             if data.get("model") in ("auto", "auto-fast", "auto-agent"):
                 job = _job(data)
                 task = _task_key(data)
+                _learn_from_last_step(task, data.get("messages"))
                 data["model"] = _choose(data, job, task)
                 _remember_job(data.get("litellm_call_id"), job, task)
             if str(data.get("model", "")).startswith("local-"):
@@ -889,10 +1018,17 @@ class UsageLogger(CustomLogger):
         return data
 
     async def async_log_success_event(self, kwargs, response_obj, start_time, end_time):
-        _write(kwargs, True, response_obj)
+        _write(kwargs, True, response_obj, _seconds(start_time, end_time))
 
     async def async_log_failure_event(self, kwargs, response_obj, start_time, end_time):
         _write(kwargs, False)
+
+
+def _seconds(start, end):
+    try:
+        return (end - start).total_seconds() if hasattr(end - start, "total_seconds") else float(end - start)
+    except Exception:
+        return None
 
 
 usage_logger_instance = UsageLogger()

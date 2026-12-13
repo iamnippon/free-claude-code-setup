@@ -21,6 +21,7 @@
 
 ### 🆕 New in 3.1 and 3.0
 
+- **New since 3.1: it learns which AI works best on your computer** and picks that one first (run the install line again to get it). See [Power boosts](#-power-boosts-what-tokenquest-adds-to-claude-code).
 - **3.1, Windows fixes:** the Claude terminal no longer closes by itself after a few seconds, and updating cleanly replaces the old version without using more space each time. [Details](#version-31-windows-fixes)
 
 - **New name: TokenQuest.** Same commands, same keys, nothing to redo: just run the install line again to update.
@@ -62,6 +63,53 @@ New to AI coding? The app has a **📖 HOW TO USE** button (or press **H**) with
 > Unofficial community setup, not made by or affiliated with Anthropic.
 
 ---
+
+## 🚀 Power boosts: what TokenQuest adds to Claude Code
+
+Plain Claude Code with a free AI runs out of quota fast and gets stuck when that AI is busy. These boosts are what make it work for free, all day. They run by themselves; you don't have to switch anything on.
+
+**🧠 Picks the right AI, and learns**
+
+| Boost | What it does for you | Idea from |
+|---|---|---|
+| **Right AI for each job** | Normal coding steps, fixing a failed test, reading pictures, writing documents, quick background jobs: each goes to the free AI that suits it best. | TokenQuest |
+| **Learns what works on your computer** 🆕 | Remembers which AI's steps actually work (did the command or test it ran pass?), which ones error or time out, and how fast each answers. Next time it picks the better one first. Kept across restarts, fades if not refreshed. See it with `claude-free-usage --learned`. | TokenQuest |
+| **Stays on one AI per task** | Once an AI is doing well on a task, the next steps stay with it, so the provider's cache keeps working (cheaper and faster). It moves on only if that AI fails or a much better coder is needed. | [OmniRoute](https://github.com/diegosouzapw/OmniRoute) ("last-known-good" routing) |
+| **Skips a provider that's down** | When two models of one provider fail within two minutes, the whole provider is skipped for a while, instead of trying its models one by one. | [OmniRoute](https://github.com/diegosouzapw/OmniRoute) (circuit breaker) |
+| **Busy AI? Next one takes over** | A busy or failing AI is skipped for 1 to 15 minutes, and the next one answers at once. | TokenQuest |
+| **Knows what's used up** | Remembers which providers hit today's free limit and skips them until they refill. | TokenQuest |
+
+**✂️ Saves tokens** (more details in [How it saves tokens](#6-how-it-saves-tokens))
+
+| Boost | What it does for you | Idea from |
+|---|---|---|
+| **Filters noisy output** | Long output from tests, installs and builds is cut to what matters: errors, warnings, the summary. Measured: a pytest run 12,308 → 716 characters, a pip install 7,584 → 786. | [OmniRoute](https://github.com/diegosouzapw/OmniRoute) (command-aware filters) |
+| **Sends repeated output once** | If a command prints exactly the same thing again, the AI gets a short note instead of a second copy. | [OmniRoute](https://github.com/diegosouzapw/OmniRoute) (deduplication) |
+| **Trims old history** | Old command output becomes a one-line note; recent steps stay whole. Measured: −35% on a 79-step website task, −60% on a 27-PDF task. | TokenQuest |
+| **Text instead of pictures** | Screenshots and PDFs that are mostly text are sent as text (OCR), about 7,500 → 280 tokens for a screenshot. | TokenQuest |
+| **Smaller fixed load** | Only the tools free AIs use well, cheaper safety checks, a project map instead of exploring: about 45% less sent on every step. | TokenQuest |
+
+**🧪 Coding power-ups**
+
+| Boost | What it does for you | Idea from |
+|---|---|---|
+| **`/tdd <task>`** | Test-first coding: the AI writes the tests for the whole task, checks they fail, writes the code, and runs all tests in one go until they pass. | [ECC](https://github.com/affaan-m/ECC) |
+| **Syntax check after every edit** | Right after the AI edits a Python, JavaScript, shell, JSON, YAML, TOML or XML file, it's checked. A broken file is reported to the AI at once, not three steps later. | [ECC](https://github.com/affaan-m/ECC) (post-edit hooks) |
+| **Fix hints** | When a build or test fails, the AI gets a one-line hint for that kind of error (missing command, permission, pytest, Node, Python, TypeScript, Rust, Java, Go). | [ECC](https://github.com/affaan-m/ECC) |
+| **Save points** | `/savepoint` writes your progress down, so Pro, Free or Offline can carry on later. | TokenQuest |
+
+**🎒 Everyday tools**
+
+| Boost | What it does for you |
+|---|---|
+| **Documents in one request** | `claude-write` makes a PDF, Word file or slides with one short request (a 3-page essay in about 1,500 tokens). |
+| **Reads any file cheaply** | `claude-peek` turns PDF, Word, Excel, PowerPoint, HTML and images into text first. |
+| **Internet search** | `claude-search` finds and reads web pages for research with sources. |
+| **Offline mode** | AI on your own computer, no internet, nothing leaves it. |
+| **Privacy** | Your e-mail address is removed from every request before it leaves your computer. |
+| **Energy meter** | See how much free AI is left per provider and when it refills; **NO KEY** when one isn't set up. |
+
+Thanks to the open-source projects [OmniRoute](https://github.com/diegosouzapw/OmniRoute) and [ECC](https://github.com/affaan-m/ECC) for the ideas marked above. The code here is written for TokenQuest; nothing of theirs is bundled.
 
 ## 1. How much free AI do I get?
 
@@ -443,6 +491,7 @@ Every step Claude takes re-sends its instructions and tool list before your actu
 - **Files are read in their cheapest form.** `claude-peek` turns any file into text before the AI reads it: PDF, Word, Excel, PowerPoint, OpenDocument, HTML, CSV and EPUB become plain text, images give their text (OCR), and big code files give an outline with line numbers, so only the needed lines are read. The free AI is told to use it first. That keeps the conversation on the main model with its cache, instead of switching to a vision model for page pictures. A 3-page PDF is about 2,300 tokens as text, and an 800-line code file's outline is about 4% of the file.
 - **Text instead of pictures, automatically.** Even when the AI reads an image or PDF file directly, the translator checks it first. If it's mostly text (OCR for images, the text layer for PDFs), it sends the text instead of the pictures, so the task stays on the same AI with its cache. Measured on a screenshot: 7,488 → 277 new tokens. If the AI needs to *see* it (layout, photo, chart, design), it reads the file again and gets the real picture. If the AI already ran `claude-peek` on that file, its first read gets the picture straight away. Images you paste into the chat are never changed. Turn it off with `CLAUDE_FREE_OCR_FIRST=0` in the translator's environment.
 - **Looking at system folders is free.** Commands that only look at program folders (for example "where is Java?") don't trigger a safety check. Only folders you can't change without your password are added; your home folder and private files are still checked.
+- **It learns which AI works best on your computer.** After each step, the translator notes whether the command or test that AI ran worked, whether the AI errored or timed out, and how fast it was. Next time, the AI that has worked better for that kind of job is tried first. Fewer failed steps means fewer retries and fewer tokens. It's saved in `~/.claude-free/learned.json` (only AI names and numbers), recent use counts most, and old results fade after a week or two. `claude-free-usage --learned` shows what it has learned; delete the file to start over.
 - **Busy or failing AIs are skipped at once.** When a provider says it's busy or has a server error, the translator moves to the next AI straight away and skips the failing one: 1 minute after the first failure, then 2, 4, 8, up to 15 minutes while it keeps failing. Its first success resets this. Your conversation stays on one AI, so its cache stays warm and you don't wait 10–25 seconds at the start of each task.
 - **Documents with one request: `claude-write`.** `claude-write "3-page essay on AI's contribution to humanity" essay.pdf` sends one short request (no agent loop, no tool list, hidden "thinking" switched off), then builds the file. Measured: **a 3-page essay in ~1,500 tokens and 14 s**, versus ~42,000 through Claude Free. Page counts are fitted exactly by adjusting the text size slightly (`claude-make --pages 3`), at no token cost. Claude Free uses it by itself for standalone documents (~15,000 tokens).
 - **Documents in a few steps.** Asked for a PDF, Word file, slides or a spreadsheet, the free AI writes the content once as simple Markdown and runs `claude-make`, which builds the finished file (clean styling, page or slide count reported). No checking fonts or installed tools first, no safety checks. Measured (Claude Free, auto mode): a **3-page PDF** in 6 steps, 28 s, ~48K tokens sent (81% cached), 0 safety checks; a **6-slide PowerPoint** with speaker notes in 4 steps, 14 s. Before, a similar PDF request used ~242K tokens and never produced the file.
@@ -544,6 +593,10 @@ TokenQuest is an independent project. It is not made by, or affiliated with, Ant
 ---
 
 ## Version history
+
+### Since 3.1 (included when you update; next release)
+- **Learns which AI works best on your computer.** After each step it notes whether the command or test that AI ran worked, whether the AI errored or timed out, and how fast it was, and tries the better AI first next time. Saved in `~/.claude-free/learned.json` (names and numbers only), recent use counts most, old results fade. Steps blocked by a permission prompt don't count against the AI. `claude-free-usage --learned` shows it. Tested: two live coding tasks passed (8 and 10 tests, 49 s and 36 s) while it recorded the results.
+- **README: a Power boosts section** listing everything TokenQuest adds, with credit to OmniRoute and ECC for the ideas they inspired.
 
 ### Version 3.1: Windows fixes
 - **Windows: the Claude terminal no longer closes by itself.** Windows shuts Ubuntu down a few seconds after its last Windows program ends, and the terminal TokenQuest opens didn't count. TokenQuest closed itself right after opening it, so the terminal closed a few seconds later, even while you were typing. Now TokenQuest hides and keeps running until you close the terminal. Opening TokenQuest again meanwhile shows a fresh menu. Linux and Mac are unchanged.

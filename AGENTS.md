@@ -107,6 +107,12 @@ Explain things simply: the user may not be technical.
   windows don't count. So on WSL the launcher opens gnome-terminal with --wait, hides itself and stays running
   until that terminal closes (STAY_WITH_TERMINAL; CLAUDE_LAUNCHER_STAY=1 forces it for tests). If it quit at once,
   the Claude terminal would close by itself a few seconds later. Opening TokenQuest again shows a new window.
+- Learning (usage_logger.py, ~/.claude-free/learned.json, names and numbers only): per "job|model" moving
+  averages of step (did the task's next tool result fail? judged in _learn_from_last_step when the next request
+  arrives; person's own messages and permission-blocked steps are skipped), ok (server errors/timeouts only, not
+  daily limits) and secs. _learned_bonus adds at most +-LEARN_MAX to _ranked's score, scaled by sample count and
+  fading with a 7-day half-life. claude-free-usage --learned shows it. When testing live, don't let the AI install
+  packages (give it a venv; it once pip-installed pytest into the user's system Python).
 - claude-free-usage prints NOKEY (not YES) for a provider whose key file is missing (Cloudflare also needs
   cloudflare-account); Kilo needs no key. The launcher shows NOKEY as an empty grey bar / "NO KEY" card, sorted last.
 - Token saving in usage_logger.py runs in this order for auto requests: `_filter_outputs` (command-aware

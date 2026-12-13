@@ -12,6 +12,7 @@ import json
 import os
 import re
 import sys
+import time
 import urllib.error
 import urllib.request
 from zoneinfo import ZoneInfo
@@ -287,6 +288,46 @@ def simple_view():
     w("  Offline:    no limit.")
     print("\n".join(lines))
 
+
+def learned_view():
+    """What the translator has learned about each AI on this computer (~/.claude-free/learned.json)."""
+    path = os.path.join(KEYS, "learned.json")
+    try:
+        models = json.load(open(path)).get("models", {})
+    except Exception:
+        models = {}
+    print("WHAT TOKENQUEST HAS LEARNED ON THIS COMPUTER")
+    print("")
+    if not models:
+        print("  Nothing yet. It learns while you use Claude Free: which AI's steps work, which ones")
+        print("  fail or time out, and how fast each answers. Then it picks the better one first.")
+        return
+    jobs = {"main": "Coding steps", "fix": "Fixing a failed step", "agent": "Helper agents", "long": "Long conversations",
+            "explore": "Exploring code", "write": "Writing documents", "fast": "Small background jobs",
+            "check": "Safety checks", "vision": "Pictures"}
+    for job, title in jobs.items():
+        rows = [(k.split("|", 1)[1], v) for k, v in models.items() if k.startswith(job + "|")]
+        if not rows:
+            continue
+        print(f"  {title}")
+        for name, v in sorted(rows, key=lambda r: (-r[1].get("step", r[1].get("ok", 0)), r[0])):
+            parts = []
+            if "step" in v:
+                parts.append(f"next step worked {round(v['step'] * 100)}% ({v.get('n_step', 0)} steps)")
+            if "ok" in v:
+                parts.append(f"answered {round(v['ok'] * 100)}%")
+            if "secs" in v:
+                parts.append(f"~{v['secs']:.0f} s")
+            age = (time.time() - v.get("t", 0)) / 86400
+            print(f"    {name:<20} " + " · ".join(parts) + (f"  (last used {age:.0f} days ago)" if age >= 1 else ""))
+        print("")
+    print("  Recent use counts most, and old results fade after a week or two.")
+    print(f"  To start over, delete {path.replace(HOME, '~')}")
+
+
+if "--learned" in sys.argv:
+    learned_view()
+    sys.exit(0)
 
 if "--details" not in sys.argv:
     simple_view()
