@@ -57,8 +57,7 @@ def _write(kwargs, ok, response_obj=None):
         line = {
             "t": time.strftime("%Y-%m-%dT%H:%M:%S"),
             "group": slo.get("model_group") or "",
-            "provider": ("abliteration" if slo.get("model_group") in PAID else
-                         PROVIDER.get(slo.get("model_group") or "", "") if slo.get("custom_llm_provider") == "hosted_vllm" else (slo.get("custom_llm_provider") or "")),
+            "provider": PROVIDER.get(slo.get("model_group") or "", "") if slo.get("custom_llm_provider") == "hosted_vllm" else (slo.get("custom_llm_provider") or ""),
             "model": slo.get("model") or kwargs.get("model") or "",
             "in": slo.get("prompt_tokens") or 0,
             "out": slo.get("completion_tokens") or 0,
@@ -153,13 +152,6 @@ PROVIDER = {"gemini-lite": "gemini", "vision-gemini": "gemini", "gemma": "gemini
             "cf-oss-120b": "cloudflare", "cf-glm-flash": "cloudflare",
             "kilo-nemotron": "kilo", "kilo-muse": "kilo", "kilo-auto": "kilo",
             "nova-lite": "nova", "nova-pro": "nova"}
-NO_PAID_KEY = ("/sudo needs an abliteration.ai key, and none is saved yet. Nothing was sent or charged. "
-               "abliteration.ai is a PAID service. To add a key: open TokenQuest -> API KEYS -> abliteration.ai (PAID), "
-               "or run claude-free-keys in a terminal. Without /sudo, Claude Free keeps using the free models.")
-PAID_KEY_NOT_LOADED = ("/sudo: your abliteration.ai key was saved after the translator started, so it isn't loaded yet. "
-                       "Nothing was sent or charged. Run: claude-free-service restart  (then try /sudo again). "
-                       "Saving keys with the launcher's API KEYS screen or claude-free-keys restarts it for you.")
-PAID = {"abliteration"}   # opt-in paid models: never chosen automatically (they are not in STRENGTHS)
 ACCOUNT_WIDE = {"openrouter", "cloudflare", "kilo"}   # one limit for the whole account (Kilo: per internet address)
 USED_UP_FILE = os.path.expanduser("~/.claude-free/used-up.json")
 LONG_CHARS = 120_000 * 4      # about 120K tokens
@@ -868,24 +860,18 @@ def _hide_spaced_cwd(data):
 
 class UsageLogger(CustomLogger):
     async def async_pre_call_hook(self, user_api_key_dict, cache, data, call_type):
-        if data.get("model") in PAID and os.environ.get("ABLITERATION_API_KEY", "no-key-saved") == "no-key-saved":
-            # say what is wrong in plain words (a 400 is not retried; a raw 401 was retried 4 times and unclear)
-            from fastapi import HTTPException
-            saved = os.path.isfile(os.path.expanduser("~/.claude-free/abliteration-key"))
-            raise HTTPException(status_code=400, detail=PAID_KEY_NOT_LOADED if saved else NO_PAID_KEY)
         try:
-            paid = data.get("model") in PAID
             for k in ("system", "messages", "tools"):
-                if k in data and not paid:   # a paid provider's cache makes repeated input 10x cheaper: keep it
+                if k in data:
                     _strip_cache_control(data[k])
             _strip_private(data.get("messages"))
             if not _is_safety_check(data):
                 await _text_instead_of_pictures(data.get("messages"))
-            if paid or data.get("model") in ("auto", "auto-fast", "auto-agent"):
+            if data.get("model") in ("auto", "auto-fast", "auto-agent"):
                 msgs = data.get("messages")
                 if isinstance(msgs, list):
                     _filter_outputs(msgs)
-                    _trim_history(msgs)       # every token counts against the free quota (or costs money)
+                    _trim_history(msgs)       # every token counts against the free quota
                     _dedupe_outputs(msgs)
                     _add_fix_hints(msgs)
             if data.get("model") in ("auto", "auto-fast", "auto-agent"):

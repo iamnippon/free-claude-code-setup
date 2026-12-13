@@ -154,6 +154,8 @@ button.menu-btn:focus { border-color: #ffd166; box-shadow: 0 0 14px rgba(255,209
 .intro { font-size: 15px; color: #e8e6ff; }
 .tip { font-size: 14px; color: #cfc9ff; }
 .about-big { font-size: 16px; color: #e8e6ff; }
+.bar-name.nokey { color: #6f6a9e; }
+progressbar.none progress { background: transparent; box-shadow: none; min-width: 0; }
 """
 
 
@@ -257,11 +259,14 @@ def parse_energy(text):
     """Turn the simple usage report into bars: (name, fraction 0..1, status word, detail)."""
     bars = []
     for line in text.splitlines():
-        m = re.match(r"^  (\S.{0,19}?)\s{2,}(YES|NO|BUSY|SMALL)\s+(.*)$", line)
+        m = re.match(r"^  (\S.{0,19}?)\s{2,}(YES|NO|BUSY|SMALL|NOKEY)\s+(.*)$", line)
         if not m:
             continue
         name, status, detail = m.group(1).strip(), m.group(2), m.group(3).strip()
-        frac = {"YES": 1.0, "NO": 0.0, "BUSY": 0.5, "SMALL": 0.35}[status]
+        frac = {"YES": 1.0, "NO": 0.0, "BUSY": 0.5, "SMALL": 0.35, "NOKEY": 0.0}[status]
+        if status == "NOKEY":            # no key = no free usage from this provider: an empty bar
+            bars.append((name, 0.0, status, "No key added yet: add one in API KEYS (9)"))
+            continue
         n = re.search(r"([\d.]+)M of ([\d.]+)M", detail)
         k = re.search(r"(\d+) of (\d+) (?:requests )?left", detail)
         if n and float(n.group(2)):
@@ -558,8 +563,11 @@ class Launcher(Gtk.ApplicationWindow):
             n.add_css_class("bar-name")
             pb = Gtk.ProgressBar(fraction=frac, hexpand=True, valign=Gtk.Align.CENTER)
             pb.set_size_request(150, -1)
-            pb.add_css_class("full" if frac >= 0.5 else "mid" if frac >= 0.2 else "low")
-            pct = Gtk.Label(label=("SMALL JOBS" if status == "SMALL" else f"{round(frac * 100)}%"), xalign=1, width_chars=10)
+            pb.add_css_class("none" if status == "NOKEY" else "full" if frac >= 0.5 else "mid" if frac >= 0.2 else "low")
+            pct = Gtk.Label(label=("SMALL JOBS" if status == "SMALL" else "NO KEY" if status == "NOKEY" else f"{round(frac * 100)}%"),
+                            xalign=1, width_chars=10)
+            if status == "NOKEY":
+                n.add_css_class("nokey")
             pct.add_css_class("bar-text")
             pb.set_tooltip_text(detail)
             n.set_tooltip_text(detail)
@@ -641,7 +649,7 @@ class Launcher(Gtk.ApplicationWindow):
     def energy_card(self, name, frac, status, detail):
         icon, role, refill = PROVIDERS.get(name, ("◆", "", None))
         state = {"YES": ("ready", "READY"), "SMALL": ("ready", "READY"), "BUSY": ("busy", "BUSY"),
-                 "NO": ("out", "USED UP")}[status]
+                 "NO": ("out", "USED UP"), "NOKEY": ("wait", "NO KEY")}[status]
         card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
         card.add_css_class("card")
         card.add_css_class(state[0])
@@ -664,10 +672,12 @@ class Launcher(Gtk.ApplicationWindow):
         card.append(top)
         pb = Gtk.ProgressBar(fraction=frac)
         pb.add_css_class("big-bar")
-        pb.add_css_class("full" if frac >= 0.5 else "mid" if frac >= 0.2 else "low")
+        pb.add_css_class("none" if status == "NOKEY" else "full" if frac >= 0.5 else "mid" if frac >= 0.2 else "low")
         card.append(pb)
         m = re.search(r"([\d.]+M of [\d.]+M tokens)", detail) or re.search(r"(\d+ of \d+)", detail)
-        if status == "NO":
+        if status == "NOKEY":
+            left = "No key added · add one in API KEYS (9)"
+        elif status == "NO":
             left = "Empty for today"
         elif status == "BUSY":
             left = "Busy right now · others answer meanwhile"
@@ -681,7 +691,7 @@ class Launcher(Gtk.ApplicationWindow):
         bottom = Gtk.Box()
         lt = Gtk.Label(label=left, xalign=0, hexpand=True)
         lt.add_css_class("card-left")
-        rf = Gtk.Label(label=refill_text(refill), xalign=1)
+        rf = Gtk.Label(label="" if status == "NOKEY" else refill_text(refill), xalign=1)
         rf.add_css_class("card-refill")
         bottom.append(lt)
         bottom.append(rf)
@@ -1108,8 +1118,7 @@ class Launcher(Gtk.ApplicationWindow):
         box.append(kt)
         saved = has_key(pid)
         note = ("A key is already saved. Pasting a new one replaces it." if saved
-                else "Not added yet." + (" /sudo needs it." if p.get("kind") == "paid" else
-                                         " Optional: it works without a key." if p.get("optional") and p.get("kind") != "search"
+                else "Not added yet." + (" Optional: it works without a key." if p.get("optional") and p.get("kind") != "search"
                                          else " Optional." if p.get("optional") else ""))
         nl = Gtk.Label(label=note + "  Saved only on this computer, readable by you only.", xalign=0, wrap=True)
         nl.add_css_class("card-role")
@@ -1292,7 +1301,7 @@ class Launcher(Gtk.ApplicationWindow):
 
     def do_usage(self, details=False):
         self.busy = True
-        self.open_cards("📊 ENERGY LEFT", "CHECKING ENERGY…", "wait", "", [("◀ BACK", lambda: self.back_to_menu("usage"))])
+        self.open_cards("📊 ENERGY LEFT", "CHECKING ENERGY…", "wait", "", [("🔑 API KEYS", self.do_keys), ("◀ BACK", lambda: self.back_to_menu("usage"))])
 
         def work():
             try:
@@ -1303,18 +1312,20 @@ class Launcher(Gtk.ApplicationWindow):
 
         def done(bars):
             self.busy = False
-            main = [b for b in bars if b[0] != "Groq"]
+            main = [b for b in bars if b[0] != "Groq" and b[2] != "NOKEY"]
             ready = [b for b in main if b[2] in ("YES", "BUSY")]
+            nokey = sum(1 for b in bars if b[2] == "NOKEY")
+            extra = f" {nokey} more {'have' if nokey > 1 else 'has'} no key yet: add {'them' if nokey > 1 else 'it'} in API KEYS." if nokey else ""
             if not bars:
                 self.set_banner("⚠  COULD NOT READ ENERGY", "bad", "Try again in a moment.")
             elif ready:
                 self.set_banner("✅  CLAUDE FREE IS READY", "good",
-                                f"{len(ready)} of {len(main)} providers have energy. If one runs out, the next one takes over automatically.")
+                                f"{len(ready)} of {len(main)} providers have energy. If one runs out, the next one takes over automatically.{extra}")
             else:
                 self.set_banner("❌  OUT OF FREE ENERGY TODAY", "bad",
-                                "Use Claude Pro or Offline until a provider refills (see the cards).")
+                                "Use Claude Pro or Offline until a provider refills (see the cards)." + extra)
             order = ["Munito", "Google Gemini", "Z.ai GLM", "OpenRouter/NVIDIA", "Cloudflare", "Kilo Gateway", "Amazon Nova", "Groq"]
-            bars.sort(key=lambda b: order.index(b[0]) if b[0] in order else 99)
+            bars.sort(key=lambda b: (b[2] == "NOKEY", order.index(b[0]) if b[0] in order else 99))   # providers without a key last
             for i, (name, frac, status, detail) in enumerate(bars):
                 self.cards_grid.attach(self.energy_card(name, frac, status, detail), i % 2, i // 2, 1, 1)
             return False

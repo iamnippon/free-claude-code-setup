@@ -10,6 +10,7 @@ Groq's remaining daily requests (uses 1 tiny Groq request per Groq model).
 import datetime as dt
 import json
 import os
+import re
 import sys
 import urllib.error
 import urllib.request
@@ -139,10 +140,35 @@ def next_reset(provider):
     return f"{loc.strftime('%-I:%M %p').lower()} {day}", loc
 
 
+# provider line name -> key file; Kilo's free models work without a key, so it is not here
+NEEDS_KEY = {"Google Gemini": "gemini", "OpenRouter/NVIDIA": "openrouter", "Munito": "munito", "Z.ai GLM": "zai",
+             "Cloudflare": "cloudflare", "Amazon Nova": "nova", "Groq": "groq"}
+USABLE_NAME = {"Google Gemini": "Google Gemini", "OpenRouter/NVIDIA": "OpenRouter/NVIDIA", "Munito": "Munito",
+               "Z.ai GLM": "Z.ai", "Cloudflare": "Cloudflare", "Amazon Nova": "Amazon Nova"}
+
+
+def has_key(name):
+    if not key(name):
+        return False
+    if name == "cloudflare":      # Cloudflare also needs its account ID
+        try:
+            return bool(open(os.path.join(KEYS, "cloudflare-account")).read().strip())
+        except OSError:
+            return False
+    return True
+
+
 def simple_view():
     rows = read_log()
     lines = []
-    w = lines.append
+    no_key = {n for n, k in NEEDS_KEY.items() if not has_key(k)}
+
+    def w(line):
+        # a provider without a key has no free usage at all: say so instead of showing it as available
+        for n in no_key:
+            if line.startswith(f"  {n} ") and re.match(r"^  \S.{0,19}?\s{2,}(YES|NO|BUSY|SMALL)\b", line):
+                line = f"  {n:<20} NOKEY Not added: add a free key in TokenQuest -> API KEYS (9), or run claude-free-keys"
+        lines.append(line)
     w(f"FREE AI USAGE   -   {now.strftime('%-I:%M').lower()} {now.strftime('%p').lower()}, {now.strftime('%d %b')}")
     w("")
     usable = []
@@ -237,16 +263,16 @@ def simple_view():
         usable.append("Kilo")
 
     # --- Amazon Nova (Nova 2 Lite: 500 requests/day, Nova Pro: 250/day for images) ---
-    if os.path.exists(os.path.join(KEYS, "nova-key")):
-        n_ok = [r for r in rows if r.get("provider") == "nova" and r["ok"] and r["_t"] >= window_start("nova") and "nova-2-lite" in r["model"]]
-        w(f"  Amazon Nova          YES   Backup  (about {max(500 - len(n_ok), 0)} of 500 requests left today)")
-        usable.append("Amazon Nova")
+    n_ok = [r for r in rows if r.get("provider") == "nova" and r["ok"] and r["_t"] >= window_start("nova") and "nova-2-lite" in r["model"]]
+    w(f"  Amazon Nova          YES   Backup  (about {max(500 - len(n_ok), 0)} of 500 requests left today)")
+    usable.append("Amazon Nova")
 
     # --- Groq (small jobs only) ---
     g = live_groq("openai/gpt-oss-20b") if LIVE else None
     left = f"{g[1]} of {g[0]} left" if g else "limit unknown"
     w(f"  Groq                 SMALL Only small background jobs  ({left})")
 
+    usable = [u for u in usable if not any(USABLE_NAME.get(n) == u for n in no_key)]
     w("")
     w("WHAT TO USE NOW")
     if usable:

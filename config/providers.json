@@ -124,22 +124,5 @@
   ],
   "prefix": "tvly-",
   "optional": true
- },
- {
-  "id": "abliteration",
-  "name": "abliteration.ai (PAID)",
-  "icon": "🔓",
-  "kind": "paid",
-  "role": "Paid, less filtered model · only used when you type /sudo",
-  "url": "https://abliteration.ai",
-  "steps": [
-   "This one is PAID (about $1 per million tokens in, $3 out). Claude Free never uses it by itself: only when you type /sudo <task>.",
-   "Open abliteration.ai and create a free account (no card needed). New accounts may get a little trial credit; after that you buy credit there.",
-   "In the Console, create an API key and copy it. It starts with ak_.",
-   "SAVE & TEST sends one tiny test request, which costs a fraction of a cent."
-  ],
-  "prefix": "ak_",
-  "optional": true,
-  "test": "abliteration"
  }
 ]

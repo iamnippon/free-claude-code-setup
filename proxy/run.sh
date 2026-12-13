@@ -10,9 +10,6 @@ export CLOUDFLARE_API_KEY="$(cat $K/cloudflare-key 2>/dev/null)"
 export CF_AI_BASE="https://api.cloudflare.com/client/v4/accounts/$(cat $K/cloudflare-account 2>/dev/null)/ai/v1"
 export MUNITO_API_KEY="$(cat $K/munito-key 2>/dev/null)"
 export NOVA_API_KEY="$(cat $K/nova-key 2>/dev/null)"
-ABLITERATION_API_KEY="$(cat $K/abliteration-key 2>/dev/null)"   # paid, opt-in (/sudo)
-# never empty: an empty key would make the Anthropic connector fall back to any ANTHROPIC_API_KEY around
-export ABLITERATION_API_KEY="${ABLITERATION_API_KEY:-no-key-saved}"
 KILO_API_KEY="$(cat $K/kilo-key 2>/dev/null)"   # Kilo's free models also work without a key
 export KILO_API_KEY="${KILO_API_KEY:-anonymous}"
 export LITELLM_LOCAL_MODEL_COST_MAP=True   # start without internet

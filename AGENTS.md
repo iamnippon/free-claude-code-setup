@@ -103,7 +103,9 @@ Explain things simply: the user may not be technical.
   Edit|Write|MultiEdit; syntax check only, exit 2 + stderr on error, silent otherwise; never runs project code), and
   `_add_fix_hints` in usage_logger.py (first failure of each kind gets one `[Claude Free tip: …]`; runs last, after
   dedupe; deterministic). The full ECC pack is not installed: its rules alone are ~5K tokens per request.
-- Token saving in usage_logger.py runs in this order for auto/paid requests: `_filter_outputs` (command-aware
+- claude-free-usage prints NOKEY (not YES) for a provider whose key file is missing (Cloudflare also needs
+  cloudflare-account); Kilo needs no key. The launcher shows NOKEY as an empty grey bar / "NO KEY" card, sorted last.
+- Token saving in usage_logger.py runs in this order for auto requests: `_filter_outputs` (command-aware
   filters for test/install/build output by the Bash command; drops noise lines only, keeps errors/summary and the last
   15 lines, notes what it hid; skips outputs < 1,500 chars or saving < 10%), `_trim_history`, then `_dedupe_outputs`
   (a LATER identical tool output becomes a note; the earlier one is never changed, for the cache). All of it is
@@ -113,12 +115,6 @@ Explain things simply: the user may not be technical.
   code score is within 1 of the best available (equal for "fix").
 - Provider breaker: `_mark_busy` benches a whole provider (`_provider_busy`, 1-15 min) after server errors from 2 of its
   models within 2 minutes, or after one 429 on an ACCOUNT_WIDE provider. A success clears it.
-- abliteration.ai is PAID and opt-in: model `abliteration` (anthropic/abliterated-model at api.abliteration.ai) is in
-  `PAID` in usage_logger.py, not in STRENGTHS or any fallback list, so `auto` never picks it. It is reached only by the
-  `/sudo` command (`~/.claude-free/commands/sudo.md`, frontmatter `model: abliteration`) or CLAUDE_FREE_MODEL=abliteration.
-  For it the translator keeps cache_control (cheaper cached input) and trims old output. run.sh never leaves
-  ABLITERATION_API_KEY empty (LiteLLM's Anthropic connector would fall back to ANTHROPIC_API_KEY). Never suggest it as
-  a free provider; mention the cost.
 - `claude-search` (pre-allowed in Claude Free): Tavily (`~/.claude-free/tavily-key`, 1,000/month) or Wikipedia without
   a key. Quick = 1 search, Tavily's own answer if any (0 AI tokens), else best passages (~3.5K chars) -> 1 AI call via the
   translator (thinking off). --deep = <=3 planned queries, best passages of <=7 pages (~9K chars) -> 1 AI call.

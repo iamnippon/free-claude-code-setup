@@ -1,5 +1,7 @@
 # TokenQuest: free AI coding for Claude Code. Almost 1 billion free tokens a month, no credit card 🎮
 
+[![Version 3.0](https://img.shields.io/badge/version-3.0-39ff88)](https://github.com/iamnippon/tokenquest/releases) [![MIT licence](https://img.shields.io/badge/licence-MIT-blue)](LICENSE) [![Tests](https://github.com/iamnippon/tokenquest/actions/workflows/install-test.yml/badge.svg)](https://github.com/iamnippon/tokenquest/actions/workflows/install-test.yml) ![Linux · macOS · Windows](https://img.shields.io/badge/runs%20on-Linux%20%C2%B7%20macOS%20%C2%B7%20Windows-ffd166) ![No credit card](https://img.shields.io/badge/credit%20card-not%20needed-ff9f1c)
+
 **TokenQuest** lets you use **Claude Code** (the AI coding assistant) with **8 free AI providers**, or completely **offline**, from a game-style launcher. **No credit card, no paid plan.** Your **Claude Pro** login stays separate, so you save Pro for the hard work.
 
 | | |
@@ -13,9 +15,19 @@
 | 🔒 **Safe** | If you do have Pro, its login is never touched; keys stay only on your computer |
 | 💻 **Runs on** | 🐧 Linux · 🍎 macOS ([Mac users](#mac-users)) · 🪟 Windows 10/11 through WSL ([Windows users](#windows-users)) |
 
-![Demo: pick a mode, check energy, scan models, and watch the HUD switch AIs](docs/demo.gif)
+![Tour of TokenQuest: the launcher, step-by-step guides, energy left, model scan and about](docs/tour.gif)
 
-<sub>▶ [Watch the full-quality video](docs/demo.mp4)</sub>
+<sub>▶ [Watch a real task from start to finish](docs/demo.mp4) (recorded with version 2, before the new name)</sub>
+
+### 🆕 New in 3.0
+
+- **New name: TokenQuest.** Same commands, same keys, nothing to redo: just run the install line again to update.
+- **📖 HOW TO USE** inside the app: 10 step-by-step guides for what students and coders do most (build a website, make documents, check files, fix bugs, build an app, study, research), with examples you can copy in one click. Also in [docs/GUIDE.md](docs/GUIDE.md).
+- **Smarter token saving:** noisy test/install/build output is filtered, repeated output is sent once, and each task stays on one AI so its cache keeps working.
+- **Test-first coding:** `/tdd <task>`, an automatic syntax check after every edit, and short hints when a build fails.
+- **Honest energy meter:** providers you haven't added a key for show an empty bar marked **NO KEY**, not a full one.
+- **ℹ ABOUT** screen, a `tokenquest` command, and a fixed Windows Desktop shortcut.
+- [All changes in 3.0](#version-30-tokenquest)
 
 ## ⚡ Quick start (about 25 minutes)
 
@@ -307,7 +319,9 @@ Press the <kbd>Super</kbd> (Windows-logo) key, type **TokenQuest**, and open it.
 | Key | What it does |
 |---|---|
 | <kbd>←</kbd> <kbd>→</kbd> <kbd>↑</kbd> <kbd>↓</kbd> + <kbd>Enter</kbd> | Choose a mode, then **choose the project folder** (your last one is pre-selected), and start |
-| <kbd>1</kbd>–<kbd>8</kbd> | Jump straight to a mode |
+| <kbd>1</kbd>–<kbd>9</kbd>, <kbd>0</kbd> | Jump straight to a mode |
+| <kbd>H</kbd> | 📖 **How to use**: step-by-step guides with examples to copy |
+| <kbd>A</kbd> | ℹ **About**: version and who made it |
 | <kbd>F</kbd> | Change the pre-selected project folder |
 | <kbd>R</kbd> | Refresh the energy bars |
 | <kbd>Esc</kbd> | Back / quit |
@@ -321,10 +335,22 @@ Press the <kbd>Super</kbd> (Windows-logo) key, type **TokenQuest**, and open it.
 | 📊 **Energy Left** | How much free AI is left, per provider |
 | 📡 **Scan Models** | Which free models are online right now |
 | ⏩ **Continue** | Pro ran out? Carry on in Free, Offline or Pro from your last save point ([see below](#when-pro-runs-out)) |
+| 🔑 **API Keys** | Add or change your free keys, with the steps for each provider |
+| 🧩 **Setup** | Install parts you skipped (Offline, document tools…) |
+
+![The TokenQuest launcher](docs/screenshots/launcher-menu.png)
+
+### How to use: guides inside the app
+
+Click **📖 HOW TO USE** (or press <kbd>H</kbd>) and pick what you want to do. Each guide shows what the AI can do, the steps, examples with a **COPY** button, tips, and a button that starts the right mode.
+
+![HOW TO USE: pick a task](docs/screenshots/guide.png)
+
+![A guide: Build a website](docs/screenshots/guide-website.png)
 
 ### Energy Left: how much is left, and when it refills
 
-One card per AI: what it's used for, an energy bar, **READY / BUSY / USED UP**, what's left, and a refill countdown.
+One card per AI: what it's used for, an energy bar, **READY / BUSY / USED UP / NO KEY**, what's left, and a refill countdown. A provider you haven't added a key for shows an empty bar marked **NO KEY**: add its key in **🔑 API KEYS**.
 
 ![Energy Left screen](docs/screenshots/energy.png)
 
@@ -507,6 +533,8 @@ Each command uses its own settings folder (`~/.claude-free`, `~/.claude-local`),
 
 ## About
 
+![About TokenQuest](docs/screenshots/about.png)
+
 **TokenQuest** was created by **[iamnippon](https://github.com/iamnippon)**. It is open source under the MIT licence: free to use, change and share. Ideas were borrowed with thanks from the open-source projects [OmniRoute](https://github.com/diegosouzapw/OmniRoute) and [ECC](https://github.com/affaan-m/ECC).
 
 TokenQuest is an independent project. It is not made by, or affiliated with, Anthropic. Claude and Claude Code are Anthropic's products.
@@ -514,6 +542,14 @@ TokenQuest is an independent project. It is not made by, or affiliated with, Ant
 ---
 
 ## Version history
+
+### Version 3.0: TokenQuest
+- **New name: TokenQuest** (the repo is now [iamnippon/tokenquest](https://github.com/iamnippon/tokenquest); the old address forwards there). The launcher, the Desktop/Start-menu shortcut and the Mac app are called TokenQuest; old shortcuts and the old Mac app are removed when you update. The commands (`claude-free`, `claude-local`…), your keys and settings stay as they are, and the new `tokenquest` command opens the launcher.
+- **📖 HOW TO USE** (key <kbd>H</kbd>): 10 guides for beginners: first steps, build a website, create documents, check and understand files, fix an error, build an app, study and learn, research with sources, save tokens, and privacy. Each has what it can do, the steps, examples to copy with one click, tips, and a button that starts the right mode. The same guides are in [docs/GUIDE.md](docs/GUIDE.md).
+- **ℹ ABOUT** (key <kbd>A</kbd>): what TokenQuest is, the version, who made it, and links to the project and to report a problem.
+- **Honest energy meter:** a provider you haven't added a key for used to show a full bar, as if it had free usage. It now shows an empty bar marked **NO KEY** (in the launcher, on Energy Left and in `claude-free-usage`), and Energy Left has an **API KEYS** button.
+- **Removed: abliteration.ai and `/sudo`.** It was the only paid option; TokenQuest is free-only again. Updating removes the `/sudo` command. A key you saved for it stays in `~/.claude-free/abliteration-key` until you delete it.
+- New screenshots and a short tour at the top of this page.
 
 ### Version 2.9: smarter token saving, test-first coding, /sudo, and Windows shortcut fix
 

@@ -345,7 +345,6 @@ Claude Free sends your messages and the files the AI reads to free AI services o
 **Tips for good results**
 
 - Your API keys are saved only on this computer, readable only by you.
-- /sudo sends that task to abliteration.ai, a PAID service: only use it on purpose.
 
 ---
 

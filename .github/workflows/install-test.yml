@@ -47,7 +47,9 @@ jobs:
         run: |
           ~/.local/bin/claude-free-setup status
           ~/.local/bin/claude-free-setup status --json | python3 -c "import json,sys; d={p['id']: p for p in json.load(sys.stdin)}; assert set(d) == {'claude','translator','docs','offline','offline-big','keys'}, d; print({k: v['state'] for k, v in d.items()})"
-          python3 -c "import json,os; p=json.load(open(os.path.expanduser('~/.config/claude-free/providers.json'))); assert len(p) == 10 and all(x['steps'] and x['url'] and (x['test'] if x.get('kind') != 'search' else True) for x in p); print(len(p), 'providers')"
+          python3 -c "import json,os; p=json.load(open(os.path.expanduser('~/.config/claude-free/providers.json'))); assert len(p) == 9 and all(x['steps'] and x['url'] and (x['test'] if x.get('kind') != 'search' else True) for x in p); print(len(p), 'providers')"
+          # a provider without a key must show as NOKEY (empty bar), never as available
+          ~/.local/bin/claude-free-usage --no-live | tee /tmp/usage.txt | grep -q "^  Munito  *NOKEY" && ! grep -q "^  Munito  *YES" /tmp/usage.txt && echo "no key: shown as NOKEY"
           ~/.local/bin/claude-free-setup install offline-big < /dev/null | grep -q "needs Offline mode first\|already installed\|Skipped"
           cd proxy && env -i HOME=/nonexistent PATH="$PATH" KILO_API_KEY=anonymous ~/.local/share/claude-free-proxy/venv/bin/python -c "
           import usage_logger as u
@@ -65,12 +67,6 @@ jobs:
           u._dedupe_outputs(m); assert m[1]['content'][0]['content'] == body and 'Exactly the same' in m[3]['content'][0]['content']
           u._mark_busy('munito-glm', '503 x'); u._mark_busy('munito-deepseek', '503 x'); assert not u._available('munito-qwen', {})
           print('filters, duplicates and provider breaker ok')
-          import asyncio
-          try:
-              asyncio.run(u.usage_logger_instance.async_pre_call_hook(None, None, {'model': 'abliteration', 'messages': []}, 'x')); raise SystemExit('sudo without a key was not stopped')
-          except Exception as e:
-              assert getattr(e, 'status_code', 0) == 400 and 'abliteration.ai key' in e.detail, e
-          print('sudo without a key: clear message')
           m = [{'role': 'assistant', 'content': [{'type': 'tool_use', 'id': 't', 'name': 'Bash', 'input': {'command': 'python3 a.py'}}]},
                {'role': 'user', 'content': [{'type': 'tool_result', 'tool_use_id': 't', 'is_error': True, 'content': 'Traceback (most recent call last):\nModuleNotFoundError: x'}]}]
           u._add_fix_hints(m); assert 'Claude Free tip' in m[1]['content'][0]['content']; print('error hint ok')"
