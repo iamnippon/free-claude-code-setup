@@ -236,6 +236,11 @@ It does everything by itself:
 
 **Using it on Windows:** double-click **Claude Launcher** on the Desktop, or open a **new** CMD or PowerShell window, go to your project folder and type `claude-free`. Projects inside Ubuntu (in File Explorer under **Linux → Ubuntu → home**) are much faster than folders on `C:`. Run the same install line again any time to update. To remove the Windows commands and shortcut: in CMD run `set FCC_REMOVE=1` and then the install line.
 
+**If the shortcut shows a "Windows Subsystem for Linux" help box** (installs before this fix): run the install line again, or paste this one line into PowerShell:
+```powershell
+$sh=New-Object -ComObject WScript.Shell; foreach($l in "$([Environment]::GetFolderPath('Desktop'))\Claude Launcher.lnk","$([Environment]::GetFolderPath('Programs'))\Claude Launcher.lnk"){if(Test-Path $l){$s=$sh.CreateShortcut($l); if($s.TargetPath -like '*wslg.exe'){$s.Arguments=$s.Arguments -replace ' -e /bin/bash',' -- /bin/bash'; $s.Save(); "Fixed: $l"}}}
+```
+
 ---
 
 ## 4. Install (about 10 minutes)
@@ -484,6 +489,9 @@ Each command uses its own settings folder (`~/.claude-free`, `~/.claude-local`),
 ---
 
 ## Version history
+
+### Unreleased: Windows Desktop shortcut fix
+- **Fixed:** the "Claude Launcher" shortcut on Windows showed a "Windows Subsystem for Linux" help box instead of opening the launcher. `wslg.exe` doesn't accept the `-e` option the shortcut used; it now uses `--`. To fix an existing install, run the Windows install line again, or run the one-line fix in the Windows section below.
 
 ### Unreleased: test-first coding add-ons (ideas from ECC)
 Three small add-ons for coding with Claude Free, based on ideas from [ECC](https://github.com/affaan-m/ECC) but written small, because the full pack would add about 5,000 tokens to every request:
