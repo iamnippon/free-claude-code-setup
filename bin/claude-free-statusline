@@ -29,6 +29,7 @@ NAMES = {
     "groq-oss-20b": "Groq", "groq-oss-120b": "Groq 120b",
     "kilo-nemotron": "Kilo NVIDIA 550B", "kilo-muse": "Kilo Muse", "kilo-auto": "Kilo free mix",
     "nova-lite": "Amazon Nova 2 Lite", "nova-pro": "Amazon Nova Pro (images)",
+    "abliteration": "abliteration.ai (paid)",
 }
 BACKGROUND = {"groq-oss-20b", "glm-flash-quick"}   # small background jobs; not "the" answer
 

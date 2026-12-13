@@ -90,6 +90,12 @@ Explain things simply: the user may not be technical.
   %LOCALAPPDATA%\FreeClaudeCode\bin (on the user PATH; each runs `wsl.exe -d Ubuntu --cd "%CD%" -e /bin/bash -ic "cmd \"$@\""`)
   and "Claude Launcher" shortcuts (Desktop, Start menu; wslg.exe if present). FCC_REMOVE=1 removes the Windows parts,
   FCC_TEST=1 skips WSL (CI), FCC_DISTRO picks a distro.
+- abliteration.ai is PAID and opt-in: model `abliteration` (anthropic/abliterated-model at api.abliteration.ai) is in
+  `PAID` in usage_logger.py, not in STRENGTHS or any fallback list, so `auto` never picks it. It is reached only by the
+  `/sudo` command (`~/.claude-free/commands/sudo.md`, frontmatter `model: abliteration`) or CLAUDE_FREE_MODEL=abliteration.
+  For it the translator keeps cache_control (cheaper cached input) and trims old output. run.sh never leaves
+  ABLITERATION_API_KEY empty (LiteLLM's Anthropic connector would fall back to ANTHROPIC_API_KEY). Never suggest it as
+  a free provider; mention the cost.
 - `claude-search` (pre-allowed in Claude Free): Tavily (`~/.claude-free/tavily-key`, 1,000/month) or Wikipedia without
   a key. Quick = 1 search, Tavily's own answer if any (0 AI tokens), else best passages (~3.5K chars) -> 1 AI call via the
   translator (thinking off). --deep = <=3 planned queries, best passages of <=7 pages (~9K chars) -> 1 AI call.

@@ -260,6 +260,7 @@ cp "$REPO_DIR/config/agents/explorer.md" "$KEY_DIR/agents/explorer.md"
 for D in "$HOME/.claude" "$KEY_DIR" "$LOCAL_DIR"; do
   mkdir -p "$D/commands" && cp "$REPO_DIR/config/commands/savepoint.md" "$D/commands/savepoint.md"
 done
+cp "$REPO_DIR/config/commands/sudo.md" "$KEY_DIR/commands/sudo.md"   # /sudo: a task on abliteration.ai (paid, opt-in)
 mkdir -p "$HOME/.config/claude-launcher"
 cp "$REPO_DIR/shell/claude-free.sh" "$HOME/.config/claude-free/claude-free.sh"
 if [[ "$IS_MAC" == 1 ]]; then

@@ -708,7 +708,7 @@ class Launcher(Gtk.ApplicationWindow):
             return self.confirm_offline(mode)
         if mode == "continue":
             return self.confirm_continue()
-        if mode == "free" and self.parts and not any(has_key(p["id"]) for p in load_providers() if p.get("kind") != "search"):
+        if mode == "free" and self.parts and not any(has_key(p["id"]) for p in load_providers() if p.get("kind") not in ("search", "paid")):
             return self.show_screen("🔑 NO KEYS YET",
                                     "\n  Claude Free works without keys, using Kilo's free models\n"
                                     "  (about 200 requests an hour).\n\n"
@@ -831,7 +831,8 @@ class Launcher(Gtk.ApplicationWindow):
 
     def key_card(self, p):
         saved = has_key(p["id"])
-        st = ("ready", "SAVED") if saved else (("wait", "OPTIONAL") if p.get("optional") else ("out", "NOT ADDED"))
+        st = ("ready", "SAVED") if saved else (("wait", "PAID · OPTIONAL") if p.get("kind") == "paid" else
+                                              ("wait", "OPTIONAL") if p.get("optional") else ("out", "NOT ADDED"))
         b = Gtk.Button()
         b.add_css_class("card")
         b.add_css_class(st[0])
@@ -870,7 +871,8 @@ class Launcher(Gtk.ApplicationWindow):
 
         how = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
         how.add_css_class("panel")
-        ht = Gtk.Label(label="HOW TO GET YOUR FREE KEY  (no credit card)", xalign=0)
+        ht = Gtk.Label(label="HOW TO GET YOUR KEY  (PAID SERVICE)" if p.get("kind") == "paid"
+                       else "HOW TO GET YOUR FREE KEY  (no credit card)", xalign=0)
         ht.add_css_class("panel-title")
         how.append(ht)
         for i, step in enumerate(p.get("steps", []), 1):
@@ -890,7 +892,9 @@ class Launcher(Gtk.ApplicationWindow):
         box.append(kt)
         saved = has_key(pid)
         note = ("A key is already saved. Pasting a new one replaces it." if saved
-                else "Not added yet." + (" Optional: it works without a key." if p.get("optional") else ""))
+                else "Not added yet." + (" /sudo needs it." if p.get("kind") == "paid" else
+                                         " Optional: it works without a key." if p.get("optional") and p.get("kind") != "search"
+                                         else " Optional." if p.get("optional") else ""))
         nl = Gtk.Label(label=note + "  Saved only on this computer, readable by you only.", xalign=0, wrap=True)
         nl.add_css_class("card-role")
         box.append(nl)

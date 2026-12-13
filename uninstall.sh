@@ -19,7 +19,7 @@ rm -f ~/.local/bin/claude-launcher ~/.local/bin/claude-launcher-game ~/.local/bi
       ~/.local/bin/claude-free-usage ~/.local/bin/claude-free-statusline ~/.local/bin/claude-free-keys \
       ~/.local/bin/claude-free-service ~/.local/bin/claude-free-splash \
       ~/.local/bin/claude-free-map ~/.local/bin/claude-continue ~/.local/bin/claude-peek ~/.local/bin/claude-make ~/.local/bin/claude-write ~/.local/bin/claude-free-taskcost ~/.local/bin/claude-free-fixpath ~/.local/bin/claude-free-setup ~/.local/bin/claude-search \
-      ~/.claude/commands/savepoint.md ~/.claude-free/commands/savepoint.md ~/.claude-local/commands/savepoint.md \
+      ~/.claude/commands/savepoint.md ~/.claude-free/commands/savepoint.md ~/.claude-free/commands/sudo.md ~/.claude-local/commands/savepoint.md \
       ~/.claude-free/agents/explorer.md \
       ~/.local/share/applications/claude-launcher.desktop ~/.local/share/icons/claude-launcher.svg \
       ~/.local/share/icons/hicolor/scalable/apps/claude-launcher.svg

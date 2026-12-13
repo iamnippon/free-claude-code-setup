@@ -47,7 +47,7 @@ jobs:
         run: |
           ~/.local/bin/claude-free-setup status
           ~/.local/bin/claude-free-setup status --json | python3 -c "import json,sys; d={p['id']: p for p in json.load(sys.stdin)}; assert set(d) == {'claude','translator','docs','offline','offline-big','keys'}, d; print({k: v['state'] for k, v in d.items()})"
-          python3 -c "import json,os; p=json.load(open(os.path.expanduser('~/.config/claude-free/providers.json'))); assert len(p) == 9 and all(x['steps'] and x['url'] and (x['test'] if x.get('kind') != 'search' else True) for x in p); print(len(p), 'providers')"
+          python3 -c "import json,os; p=json.load(open(os.path.expanduser('~/.config/claude-free/providers.json'))); assert len(p) == 10 and all(x['steps'] and x['url'] and (x['test'] if x.get('kind') != 'search' else True) for x in p); print(len(p), 'providers')"
           ~/.local/bin/claude-free-setup install offline-big < /dev/null | grep -q "needs Offline mode first\|already installed\|Skipped"
           cd proxy && env -i HOME=/nonexistent PATH="$PATH" KILO_API_KEY=anonymous ~/.local/share/claude-free-proxy/venv/bin/python -c "
           import usage_logger as u

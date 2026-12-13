@@ -55,7 +55,8 @@ def _write(kwargs, ok, response_obj=None):
         line = {
             "t": time.strftime("%Y-%m-%dT%H:%M:%S"),
             "group": slo.get("model_group") or "",
-            "provider": PROVIDER.get(slo.get("model_group") or "", "") if slo.get("custom_llm_provider") == "hosted_vllm" else (slo.get("custom_llm_provider") or ""),
+            "provider": ("abliteration" if slo.get("model_group") in PAID else
+                         PROVIDER.get(slo.get("model_group") or "", "") if slo.get("custom_llm_provider") == "hosted_vllm" else (slo.get("custom_llm_provider") or "")),
             "model": slo.get("model") or kwargs.get("model") or "",
             "in": slo.get("prompt_tokens") or 0,
             "out": slo.get("completion_tokens") or 0,
@@ -150,6 +151,7 @@ PROVIDER = {"gemini-lite": "gemini", "vision-gemini": "gemini", "gemma": "gemini
             "cf-oss-120b": "cloudflare", "cf-glm-flash": "cloudflare",
             "kilo-nemotron": "kilo", "kilo-muse": "kilo", "kilo-auto": "kilo",
             "nova-lite": "nova", "nova-pro": "nova"}
+PAID = {"abliteration"}   # opt-in paid models: never chosen automatically (they are not in STRENGTHS)
 ACCOUNT_WIDE = {"openrouter", "cloudflare", "kilo"}   # one limit for the whole account (Kilo: per internet address)
 USED_UP_FILE = os.path.expanduser("~/.claude-free/used-up.json")
 LONG_CHARS = 120_000 * 4      # about 120K tokens
@@ -559,12 +561,15 @@ def _hide_spaced_cwd(data):
 class UsageLogger(CustomLogger):
     async def async_pre_call_hook(self, user_api_key_dict, cache, data, call_type):
         try:
+            paid = data.get("model") in PAID
             for k in ("system", "messages", "tools"):
-                if k in data:
+                if k in data and not paid:   # a paid provider's cache makes repeated input 10x cheaper: keep it
                     _strip_cache_control(data[k])
             _strip_private(data.get("messages"))
             if not _is_safety_check(data):
                 await _text_instead_of_pictures(data.get("messages"))
+            if paid:
+                _trim_history(data.get("messages"))   # every token costs money here
             if data.get("model") in ("auto", "auto-fast", "auto-agent"):
                 _trim_history(data.get("messages"))
                 job = _job(data)

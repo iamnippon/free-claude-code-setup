@@ -75,6 +75,11 @@ model_list:
   - model_name: nova-pro        # Nova Pro: reads images. 250 requests/day, 5/minute
     litellm_params: {model: "hosted_vllm/nova-pro-v1", api_base: "https://api.nova.amazon.com/v1", api_key: os.environ/NOVA_API_KEY, timeout: 180}
 
+  # --- abliteration.ai: PAID (about $1 in / $3 out per 1M tokens), less filtered model. Opt-in only: used for /sudo
+  #     or CLAUDE_FREE_MODEL=abliteration, never picked automatically and never a fallback.
+  - model_name: abliteration
+    litellm_params: {model: anthropic/abliterated-model, api_base: "https://api.abliteration.ai", api_key: os.environ/ABLITERATION_API_KEY, timeout: 600}
+
   # --- Offline (Ollama on this laptop). Thinking is switched off by usage_logger.py for speed ---
   - model_name: local-qwen
     litellm_params: {model: anthropic/qwen3.5:2b, api_base: "http://localhost:11434", api_key: ollama, timeout: 1800}
