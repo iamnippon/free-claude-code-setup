@@ -1,6 +1,6 @@
 # TokenQuest: free AI coding for Claude Code. Almost 1 billion free tokens a month, no credit card 🎮
 
-[![Version 3.0](https://img.shields.io/badge/version-3.0-39ff88)](https://github.com/iamnippon/tokenquest/releases) [![MIT licence](https://img.shields.io/badge/licence-MIT-blue)](LICENSE) [![Tests](https://github.com/iamnippon/tokenquest/actions/workflows/install-test.yml/badge.svg)](https://github.com/iamnippon/tokenquest/actions/workflows/install-test.yml) ![Linux · macOS · Windows](https://img.shields.io/badge/runs%20on-Linux%20%C2%B7%20macOS%20%C2%B7%20Windows-ffd166) ![No credit card](https://img.shields.io/badge/credit%20card-not%20needed-ff9f1c)
+[![Version 3.1](https://img.shields.io/badge/version-3.1-39ff88)](https://github.com/iamnippon/tokenquest/releases) [![MIT licence](https://img.shields.io/badge/licence-MIT-blue)](LICENSE) [![Tests](https://github.com/iamnippon/tokenquest/actions/workflows/install-test.yml/badge.svg)](https://github.com/iamnippon/tokenquest/actions/workflows/install-test.yml) ![Linux · macOS · Windows](https://img.shields.io/badge/runs%20on-Linux%20%C2%B7%20macOS%20%C2%B7%20Windows-ffd166) ![No credit card](https://img.shields.io/badge/credit%20card-not%20needed-ff9f1c)
 
 **TokenQuest** lets you use **Claude Code** (the AI coding assistant) with **8 free AI providers**, or completely **offline**, from a game-style launcher. **No credit card, no paid plan.** Your **Claude Pro** login stays separate, so you save Pro for the hard work.
 
@@ -19,7 +19,9 @@
 
 <sub>▶ [Watch a real task from start to finish](docs/demo.mp4) (recorded with version 2, before the new name)</sub>
 
-### 🆕 New in 3.0
+### 🆕 New in 3.1 and 3.0
+
+- **3.1, Windows fixes:** the Claude terminal no longer closes by itself after a few seconds, and updating cleanly replaces the old version without using more space each time. [Details](#version-31-windows-fixes)
 
 - **New name: TokenQuest.** Same commands, same keys, nothing to redo: just run the install line again to update.
 - **📖 HOW TO USE** inside the app: 10 step-by-step guides for what students and coders do most (build a website, make documents, check files, fix bugs, build an app, study, research), with examples you can copy in one click. Also in [docs/GUIDE.md](docs/GUIDE.md).
@@ -542,6 +544,12 @@ TokenQuest is an independent project. It is not made by, or affiliated with, Ant
 ---
 
 ## Version history
+
+### Version 3.1: Windows fixes
+- **Windows: the Claude terminal no longer closes by itself.** Windows shuts Ubuntu down a few seconds after its last Windows program ends, and the terminal TokenQuest opens didn't count. TokenQuest closed itself right after opening it, so the terminal closed a few seconds later, even while you were typing. Now TokenQuest hides and keeps running until you close the terminal. Opening TokenQuest again meanwhile shows a fresh menu. Linux and Mac are unchanged.
+- **Updates replace the old version cleanly.** The Windows update also removes old "Claude Launcher" entries that Windows put in the Start menu by itself, and tells you which version is now installed. If the normal update fails, it keeps any local edits as a backup (`git stash`) and gets the newest version, instead of leaving the old one in place.
+- **Updates don't use more space each time.** Only the newest version is kept (about 15 MB in all), however often you update.
+- New picture for links to the project (social preview).
 
 ### Version 3.0: TokenQuest
 - **New name: TokenQuest** (the repo is now [iamnippon/tokenquest](https://github.com/iamnippon/tokenquest); the old address forwards there). The launcher, the Desktop/Start-menu shortcut and the Mac app are called TokenQuest; old shortcuts and the old Mac app are removed when you update. The commands (`claude-free`, `claude-local`…), your keys and settings stay as they are, and the new `tokenquest` command opens the launcher.
