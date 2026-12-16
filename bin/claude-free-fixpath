@@ -5,10 +5,46 @@ When the project folder has a space in its name ("Final Doc") and the AI writes 
 without quotes, the shell splits it in two and the command fails or is blocked. This hook replaces the
 unquoted project path with "." (the same folder), so `ls -la /home/me/Final Doc/src` becomes `ls -la ./src`.
 It only rewrites the command; it never approves anything, so all permission checks still apply.
+
+It is also a safety net for the read-only commands TokenQuest lets run without asking (git diff/log/show, tree,
+date, jq): a few of their options write or read ANY file (`git diff --output=~/.bashrc`, `tree -o FILE`,
+`date -f ~/.ssh/id_rsa`). With such an option the command is not run silently: you are asked first.
 """
 import json
+import os
 import re
+import shlex
 import sys
+
+RISKY = [
+    (re.compile(r"^git\s+(diff|log|show|format-patch|whatchanged)\b.*\s--output(=|\s|$)"), "would write its output into a file (--output)"),
+    (re.compile(r"^git\s+diff\b.*\s--no-index\b"), "compares files outside the repository (--no-index)"),
+    (re.compile(r"^tree\b.*\s(-[A-Za-z]*o|--output)(=|\s|$)"), "would write its output into a file (-o)"),
+    (re.compile(r"^date\b.*\s(-[A-Za-z]*f|--file)(=|\s|$)"), "reads a file (-f)"),
+    (re.compile(r"^jq\b.*\s(--rawfile|--slurpfile|-f|--from-file)(=|\s|$)"), "reads extra files"),
+]
+_SPLIT = re.compile(r"&&|\|\||[;&|\n]")
+
+
+def risky(cmd, cwd):
+    """Why the command should not run without asking, or None."""
+    for seg in _SPLIT.split(cmd):
+        seg = seg.strip().lstrip("(").strip()
+        for rx, why in RISKY:
+            if rx.search(seg):
+                return seg, why
+        if seg.startswith("jq ") or seg.startswith("date "):
+            try:
+                words = shlex.split(seg)[1:]
+            except ValueError:
+                continue
+            for w in words:
+                if w.startswith("-"):
+                    continue
+                path = os.path.realpath(os.path.join(cwd or ".", os.path.expanduser(w))) if ("/" in w or w.startswith("~")) else ""
+                if path and cwd and not (path + "/").startswith(os.path.realpath(cwd) + "/"):
+                    return seg, "reads a file outside the project"
+    return None
 
 
 def fix(cmd, cwd):
@@ -36,9 +72,18 @@ def main():
     inp = dict(data.get("tool_input") or {})
     cmd, cwd = inp.get("command", ""), (data.get("cwd") or "").rstrip("/")
     new = fix(cmd, cwd)
+    out = {"hookEventName": "PreToolUse"}
     if new != cmd:
         inp["command"] = new
-        print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "updatedInput": inp}}))
+        out["updatedInput"] = inp
+    danger = risky(new, cwd)
+    if danger:
+        seg, why = danger
+        out["permissionDecision"] = "ask"
+        out["permissionDecisionReason"] = (f"TokenQuest safety net: `{seg[:80]}` {why}. "
+                                           f"Allow it only if you expected this.")
+    if len(out) > 1:
+        print(json.dumps({"hookSpecificOutput": out}))
 
 
 if __name__ == "__main__":

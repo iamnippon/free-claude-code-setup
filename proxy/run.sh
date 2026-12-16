@@ -12,6 +12,7 @@ export MUNITO_API_KEY="$(cat $K/munito-key 2>/dev/null)"
 export NOVA_API_KEY="$(cat $K/nova-key 2>/dev/null)"
 KILO_API_KEY="$(cat $K/kilo-key 2>/dev/null)"   # Kilo's free models also work without a key
 export KILO_API_KEY="${KILO_API_KEY:-anonymous}"
+export CLAUDE_FREE_POLICY="$K/policy.py"   # your own routing rules, if you made that file (see config/policy.example.py)
 export LITELLM_LOCAL_MODEL_COST_MAP=True   # start without internet
 export LITELLM_TELEMETRY=False LITELLM_LOG=ERROR NO_DOCS=True
 if [[ "$(uname)" == Darwin ]]; then   # macOS (launchd): timestamped log file, read by claude-free-usage

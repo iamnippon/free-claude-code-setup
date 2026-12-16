@@ -18,9 +18,9 @@ import urllib.request
 from zoneinfo import ZoneInfo
 
 HOME = os.path.expanduser("~")
-LOG = os.path.join(HOME, ".claude-free", "usage.log")
-LIMITS = os.path.join(HOME, ".claude-free", "limits.json")
-KEYS = os.path.join(HOME, ".claude-free")
+KEYS = os.environ.get("CLAUDE_FREE_DIR") or os.path.join(HOME, ".claude-free")   # TokenQuest: Codex Edition: its own folder
+LOG = os.path.join(KEYS, "usage.log")
+LIMITS = os.path.join(KEYS, "limits.json")
 LIVE = "--no-live" not in sys.argv
 
 now = dt.datetime.now().astimezone()

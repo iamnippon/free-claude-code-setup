@@ -126,6 +126,7 @@ if [[ ! -s "$KEY_DIR/proxy-key" ]]; then   # password between Claude Code and th
   (umask 077; printf 'sk-local-%s' "$(head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n')" > "$KEY_DIR/proxy-key")
 fi
 [[ -f "$KEY_DIR/limits.json" ]] || cp "$REPO_DIR/config/limits.json" "$KEY_DIR/limits.json"
+cp "$REPO_DIR/config/policy.example.py" "$KEY_DIR/policy.example.py"   # your own routing rules: copy to policy.py
 # No Claude Pro needed: Free and Offline talk to the local translator, not to Anthropic. A brand-new Claude Code
 # still opens on "Select login method" (subscription / Console / cloud), which stops people without a plan.
 # Marking first-run setup as done in OUR folders skips that screen (and the colour picker). ~/.claude is untouched.

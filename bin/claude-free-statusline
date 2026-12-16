@@ -62,32 +62,50 @@ def ago(t):
     return f"{s // 3600} h ago"
 
 
+def lines_backwards(path, block=1 << 18):
+    """The lines of a file, newest first, read from the end (a long conversation's file can be 100 MB)."""
+    with open(path, "rb") as f:
+        f.seek(0, 2)
+        pos, rest = f.tell(), b""
+        while pos > 0:
+            step = min(block, pos)
+            pos -= step
+            f.seek(pos)
+            lines = (f.read(step) + rest).split(b"\n")
+            rest = lines[0]                 # may continue in the block before this one
+            for line in reversed(lines[1:]):
+                yield line.decode("utf-8", "replace")
+        if rest:
+            yield rest.decode("utf-8", "replace")
+
+
 def turn_start(transcript):
     """(start, end): time of the user's latest typed message, and of the conversation's latest entry."""
     last = None
     newest = None
     try:
-        with open(transcript) as f:
-            for line in f:
+        for line in lines_backwards(transcript):
+            if newest is None:
                 m = re.search(r'"timestamp":\s*"([^"]+)"', line)
                 if m:
                     try:
                         newest = dt.datetime.fromisoformat(m.group(1).replace("Z", "+00:00")).astimezone()
                     except ValueError:
                         pass
-                if '"type":"user"' not in line.replace(" ", ""):
-                    continue
-                try:
-                    r = json.loads(line)
-                except Exception:
-                    continue
-                if r.get("isMeta"):
-                    continue
-                c = (r.get("message") or {}).get("content")
-                typed = isinstance(c, str) or (isinstance(c, list) and c and
-                                               not any(isinstance(x, dict) and x.get("type") == "tool_result" for x in c))
-                if typed and r.get("timestamp"):
-                    last = dt.datetime.fromisoformat(r["timestamp"].replace("Z", "+00:00")).astimezone()
+            if '"type":"user"' not in line.replace(" ", ""):
+                continue
+            try:
+                r = json.loads(line)
+            except Exception:
+                continue
+            if r.get("isMeta"):
+                continue
+            c = (r.get("message") or {}).get("content")
+            typed = isinstance(c, str) or (isinstance(c, list) and c and
+                                           not any(isinstance(x, dict) and x.get("type") == "tool_result" for x in c))
+            if typed and r.get("timestamp"):
+                last = dt.datetime.fromisoformat(r["timestamp"].replace("Z", "+00:00")).astimezone()
+                break
     except OSError:
         pass
     return last, newest

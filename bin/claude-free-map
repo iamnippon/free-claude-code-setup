@@ -12,11 +12,17 @@ one-line note where it is. It is refreshed when older than a day. Folders that a
 Any Claude (Pro, Free or Offline) can read the map instead of exploring the project file by
 file, which saves many steps at the start of a session. A two-line pointer is added to the
 project's CLAUDE.md, so the map itself is only read when needed (it is not sent with every step).
+
+The map also lists the project's most-used functions and classes with their line numbers (idea from aider's
+repo map, github.com/Aider-AI/aider), so the AI can open the right file at the right place.
 """
 import json
+import math
 import os
+import re
 import subprocess
 import sys
+import time
 
 SKIP_DIRS = {".git", "node_modules", "venv", ".venv", "env", "__pycache__", "dist", "build", ".next", ".nuxt",
              "target", ".cache", ".idea", ".vscode", "coverage", ".pytest_cache", ".mypy_cache", "vendor", ".claude"}
@@ -25,7 +31,7 @@ CODE_EXT = {".py", ".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs", ".vue", ".svelt
             ".json", ".yaml", ".yml", ".toml", ".dart", ".lua"}
 MAX_ENTRIES = 160
 POINTER_START, POINTER_END = "<!-- claude-free-map:start -->", "<!-- claude-free-map:end -->"
-POINTER = (f"{POINTER_START}\n## Project map\nA compact map of this project (folders, key files, size) is in "
+POINTER = (f"{POINTER_START}\n## Project map\nA compact map of this project (folders, key files, the most-used code with line numbers) is in "
            f"`.claude/PROJECT_MAP.md`. Read it before exploring files one by one. Refresh it with `claude-free-map`.\n"
            f"{POINTER_END}\n")
 
@@ -130,12 +136,257 @@ def stack(root):
     return info or ["- (no package file found)"]
 
 
+# ---------------- the most-used code: functions and classes, with line numbers ----------------
+# Like aider's repo map: find where functions and classes are DEFINED, count which other files USE each name,
+# rank the files by those links (PageRank: a file used by important files is important) and list the most-used
+# definitions with their line numbers, within a fixed size. Plain patterns instead of a parser (nothing to
+# install), so a few unusual definitions may be missed; nothing is run and nothing leaves this computer.
+KEY_CODE_CHARS = 6000
+MAX_FILE_BYTES = 400_000
+MAX_SOURCE_FILES = 4000
+
+
+def _rx(*patterns):
+    return [re.compile(p, re.M) for p in patterns]
+
+
+_JS_DEFS = _rx(
+    r"^[ \t]*(?:export[ \t]+)?(?:default[ \t]+)?(?:async[ \t]+)?function\*?[ \t]+(\w+)",
+    r"^[ \t]*(?:export[ \t]+)?(?:default[ \t]+)?(?:abstract[ \t]+)?class[ \t]+(\w+)",
+    r"^[ \t]*(?:export[ \t]+)?(?:const|let|var)[ \t]+(\w+)[ \t]*(?::[^=\n]{1,80})?=[ \t]*(?:async[ \t]*)?"
+    r"(?:function\b|\([^()\n]{0,200}\)[ \t]*(?::[^=\n]{1,80})?=>|\w+[ \t]*=>)",
+    r"^[ \t]*(?:export[ \t]+)?(?:declare[ \t]+)?(?:interface|type|enum)[ \t]+(\w+)",
+    r"^[ \t]+(?:(?:public|private|protected|static|async|readonly|override|get|set)[ \t]+){0,4}(\w+)[ \t]*"
+    r"\([^()\n]{0,200}\)[ \t]*(?::[^{\n]{1,80})?\{[ \t]*$")
+DEFS = {
+    "py": _rx(r"^[ \t]*(?:async[ \t]+)?def[ \t]+(\w+)[ \t]*\(", r"^[ \t]*class[ \t]+(\w+)"),
+    "js": _JS_DEFS,
+    "go": _rx(r"^func[ \t]+(?:\([^)\n]*\)[ \t]*)?(\w+)", r"^type[ \t]+(\w+)"),
+    "rs": _rx(r"^[ \t]*(?:pub(?:\([^)\n]*\))?[ \t]+)?(?:const[ \t]+)?(?:async[ \t]+)?(?:unsafe[ \t]+)?fn[ \t]+(\w+)",
+              r"^[ \t]*(?:pub(?:\([^)\n]*\))?[ \t]+)?(?:struct|enum|trait|union)[ \t]+(\w+)", r"^[ \t]*macro_rules![ \t]*(\w+)"),
+    "java": _rx(r"^[ \t]*(?:(?:public|private|protected|internal|static|final|abstract|sealed|open|data|partial|inner|"
+                r"annotation)[ \t]+){0,5}(?:class|interface|enum|record|object|struct)[ \t]+(\w+)",
+                r"^[ \t]+(?:(?:public|private|protected|internal|static|final|abstract|synchronized|override|virtual|async|"
+                r"native|default|sealed|extern|unsafe|new)[ \t]+){1,5}[\w<>\[\],.?]+(?:[ \t]+[\w<>\[\],.?]+){0,2}?[ \t]+(\w+)[ \t]*\(",
+                r"^[ \t]*(?:(?:public|private|protected|internal|override|suspend|inline|open|abstract|operator|infix|"
+                r"tailrec)[ \t]+){0,4}fun[ \t]+(?:<[^>\n]*>[ \t]*)?(?:[\w.]+\.)?(\w+)[ \t]*\("),
+    "swift": _rx(r"^[ \t]*(?:(?:public|private|fileprivate|internal|open|static|final|override|mutating|class|@\w+)[ \t]+){0,4}"
+                 r"func[ \t]+(\w+)",
+                 r"^[ \t]*(?:(?:public|private|fileprivate|internal|open|final)[ \t]+){0,3}(?:class|struct|enum|protocol|actor)[ \t]+(\w+)"),
+    "rb": _rx(r"^[ \t]*def[ \t]+(?:self\.)?(\w+[?!]?)", r"^[ \t]*(?:class|module)[ \t]+(\w+)"),
+    "php": _rx(r"^[ \t]*(?:(?:public|private|protected|static|final|abstract)[ \t]+){0,3}function[ \t]+&?(\w+)",
+               r"^[ \t]*(?:(?:final|abstract|readonly)[ \t]+){0,2}(?:class|interface|trait|enum)[ \t]+(\w+)"),
+    "c": _rx(r"^(?:[A-Za-z_][\w:<>]*[ \t]+[*&]*){1,4}[*&]*(~?[A-Za-z_][\w:]*)[ \t]*\([^;\n]*\)[ \t]*(?:const[ \t]*)?\{?[ \t]*$",
+             r"^(?:typedef[ \t]+)?(?:struct|union|enum|class|namespace)[ \t]+(\w+)"),
+    "dart": _rx(r"^[ \t]*(?:abstract[ \t]+)?(?:class|mixin|extension|enum)[ \t]+(\w+)",
+                r"^[ \t]*(?:static[ \t]+)?[\w<>?,]+[ \t]+(\w+)[ \t]*\([^;\n]*\)[ \t]*(?:async[ \t]*)?\{"),
+    "lua": _rx(r"^[ \t]*(?:local[ \t]+)?function[ \t]+([\w.:]+)"),
+    "sh": _rx(r"^[ \t]*(?:function[ \t]+)?([A-Za-z_][\w-]*)[ \t]*\(\)[ \t]*\{?", r"^[ \t]*function[ \t]+([A-Za-z_][\w-]*)"),
+}
+LANG_OF = {".py": "py", ".js": "js", ".jsx": "js", ".ts": "js", ".tsx": "js", ".mjs": "js", ".cjs": "js", ".vue": "js",
+           ".svelte": "js", ".go": "go", ".rs": "rs", ".java": "java", ".kt": "java", ".kts": "java", ".cs": "java",
+           ".scala": "java", ".swift": "swift", ".rb": "rb", ".php": "php", ".c": "c", ".h": "c", ".cpp": "c", ".cc": "c",
+           ".hpp": "c", ".dart": "dart", ".lua": "lua", ".sh": "sh", ".bash": "sh"}
+NOT_NAMES = {"if", "for", "while", "switch", "catch", "return", "function", "else", "do", "try", "with", "new", "typeof",
+             "await", "sizeof", "case", "elif", "and", "or", "not", "in", "is", "def", "class", "constructor", "main",
+             "self", "this", "super", "init", "__init__", "setUp", "tearDown", "toString", "equals", "hashCode", "render"}
+_IDENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]{2,}")
+
+
+def _lang(path):
+    ext = os.path.splitext(path)[1].lower()
+    if ext in LANG_OF:
+        return LANG_OF[ext]
+    if ext == "":
+        try:
+            with open(path, "rb") as f:
+                first = f.readline(200)
+        except OSError:
+            return None
+        if first.startswith(b"#!"):
+            if b"python" in first:
+                return "py"
+            if b"node" in first:
+                return "js"
+            if re.search(rb"\b(ba|z|da)?sh\b", first):
+                return "sh"
+    return None
+
+
+def _source_files(root, deadline):
+    out = []
+    for d, dirs, files in os.walk(root):
+        dirs[:] = sorted(x for x in dirs if x not in SKIP_DIRS and not x.startswith("."))
+        for fn in sorted(files):
+            p = os.path.join(d, fn)
+            lang = _lang(p)
+            if lang:
+                out.append((p, lang))
+        if len(out) >= MAX_SOURCE_FILES or time.time() > deadline:
+            break
+    return out[:MAX_SOURCE_FILES]
+
+
+def _signature(line, lang, name):
+    if lang == "sh":
+        return name + "()"
+    s = line.strip()
+    s = re.sub(r"[ \t]+#.*$" if lang in ("py", "rb") else r"[ \t]+//.*$", "", s).rstrip().rstrip("{").rstrip()
+    if lang == "py":
+        s = s.rstrip(":")
+    return s if len(s) <= 100 else s[:97] + "..."
+
+
+_PY_BLOCK = re.compile(r"^([ \t]*)(class|def|async[ \t]+def)\b", re.M)
+_TEST_FILE = re.compile(r"(^|/)(tests?|__tests__|spec)/|(^|/)test_[^/]*$|_test\.\w+$|\.(test|spec)\.\w+$")
+PER_FILE = 12
+
+
+def _line_starts(text):
+    return [0] + [m.end() for m in re.finditer("\n", text)]
+
+
+def _line_of(starts, pos):
+    lo, hi = 0, len(starts)
+    while lo < hi:
+        mid = (lo + hi) // 2
+        if starts[mid] <= pos:
+            lo = mid + 1
+        else:
+            hi = mid
+    return lo                                           # 1-based line number
+
+
+def _py_nested(text, starts):
+    """Line numbers of Python functions defined inside other functions (helpers, not worth listing)."""
+    blocks = [(_line_of(starts, m.start()), len(m.group(1).expandtabs(4)), m.group(2)) for m in _PY_BLOCK.finditer(text)]
+    nested, stack = set(), []
+    for line, indent, kind in blocks:
+        while stack and stack[-1][0] >= indent:
+            stack.pop()
+        if stack and stack[-1][1] != "class":
+            nested.add(line)
+        stack.append((indent, "class" if kind == "class" else "def"))
+    return nested
+
+
+def key_code(root, seconds=2.5, budget=KEY_CODE_CHARS):
+    """Lines for the "Key code" section: the most-used definitions, grouped by file, with line numbers."""
+    deadline = time.time() + seconds
+    defs, counts = [], {}
+    for path, lang in _source_files(root, deadline):
+        if time.time() > deadline:
+            break
+        try:
+            if os.path.getsize(path) > MAX_FILE_BYTES:
+                continue
+            with open(path, encoding="utf-8", errors="replace") as f:
+                text = f.read()
+        except OSError:
+            continue
+        if text.count("\n") < len(text) / 400:          # minified or generated: one huge line
+            continue
+        rel = os.path.relpath(path, root)
+        starts = _line_starts(text)
+        nested = _py_nested(text, starts) if lang == "py" else set()
+        seen_here = set()
+        for rx in DEFS[lang]:
+            for m in rx.finditer(text):
+                name = m.group(1)
+                line = _line_of(starts, m.start(1))
+                if name in NOT_NAMES or len(name) < 3 or name in seen_here or line in nested:
+                    continue
+                seen_here.add(name)
+                end = text.find("\n", m.start(1))
+                defs.append((rel, line, name, _signature(text[starts[line - 1]:end if end >= 0 else len(text)], lang, name)))
+        c = {}
+        for w in _IDENT.findall(text):
+            c[w] = c.get(w, 0) + 1
+        counts[rel] = c
+    if not defs:
+        return []
+    where, df = {}, {}
+    for rel, _, name, _ in defs:
+        where.setdefault(name, set()).add(rel)
+    for c in counts.values():
+        for name in c:
+            if name in where:
+                df[name] = df.get(name, 0) + 1
+    n_files = len(counts)
+
+    def weight(name):                                   # aider's weights: specific names count more
+        w = math.log((n_files + 1) / df.get(name, 1)) + 0.5
+        if len(name) >= 8 and ("_" in name.strip("_") or re.search(r"[a-z][A-Z]", name)):
+            w *= 10
+        if name.startswith("_"):
+            w *= 0.5
+        if len(where[name]) > 5:
+            w *= 0.1
+        return w
+
+    weights = {name: weight(name) for name in where}
+    edges, uses = {}, {}                                # (user, defining file) -> weight; name -> {user: weight}
+    for user, c in counts.items():
+        for name, n in c.items():
+            files = where.get(name)
+            if not files:
+                continue
+            n -= 1 if user in files else 0              # its own definition is not a use
+            targets = [t for t in files if t != user]
+            if n <= 0 or not targets:
+                continue
+            w = weights[name] * math.sqrt(n) / len(files)
+            for t in targets:
+                edges[(user, t)] = edges.get((user, t), 0) + w
+            uses.setdefault(name, {})[user] = w * len(targets)
+    files = list(counts)
+    rank = {f: 1 / n_files for f in files}
+    out_w = {}
+    for (u, _), w in edges.items():
+        out_w[u] = out_w.get(u, 0) + w
+    for _ in range(25):                                 # PageRank over "file A uses a name defined in file B"
+        nxt = {f: 0.15 / n_files for f in files}
+        dangling = sum(rank[f] for f in files if f not in out_w)
+        for (u, t), w in edges.items():
+            nxt[t] += 0.85 * rank[u] * w / out_w[u]
+        for f in files:
+            nxt[f] += 0.85 * dangling / n_files
+        rank = nxt
+    score = {}
+    for rel, line, name, sig in defs:
+        cross = sum(rank[u] * w / out_w[u] for u, w in uses.get(name, {}).items() if u != rel)
+        own = counts[rel].get(name, 0) - 1              # used inside its own file too (one-file programs)
+        score[(rel, line)] = cross + 0.01 * rank[rel] * math.sqrt(max(0, own)) * weights[name]
+    best = sorted((d for d in defs if not _TEST_FILE.search(d[0].replace(os.sep, "/"))),
+                  key=lambda d: -score[(d[0], d[1])])
+    chosen, size = {}, 0
+    for rel, line, name, sig in best:
+        if score[(rel, line)] <= 0:
+            break
+        if len(chosen.get(rel, [])) >= PER_FILE:
+            continue
+        add = len(sig) + 10 + (0 if rel in chosen else len(rel) + 1)
+        if size + add > budget:
+            continue
+        chosen.setdefault(rel, []).append((line, sig))
+        size += add
+    order = sorted(chosen, key=lambda r: -max(score[(r, ln)] for ln, _ in chosen[r]))
+    out = []
+    for rel in order:
+        out.append(rel)
+        out += [f"  {line}: {sig}" for line, sig in sorted(chosen[rel])]
+    return out
+
+
 MAPS_DIR = os.path.expanduser("~/.claude-free/maps")
 
 
-def build(root):
+def build(root, seconds=2.5):
+    code = key_code(root, seconds)
+    key = (["## Key code (the most-used functions and classes; line numbers as of " + time.strftime("%Y-%m-%d") +
+            ", search for the name if it moved)", "```", *code, "```", ""] if code else [])
     return ["# Project map", f"Made by `claude-free-map` (no AI). Folder: `{os.path.basename(root)}`", "",
-            "## Stack", *stack(root), "", "## Files (lines, and the first comment of each code file)", "```", *tree(root), "```", ""]
+            "## Stack", *stack(root), "", *key, "## Files (lines, and the first comment of each code file)", "```", *tree(root), "```", ""]
 
 
 def looks_like_project(root):
@@ -177,8 +428,8 @@ def session_hook():
             with open(path, "w") as f:
                 f.write("\n".join(build(root)))
         n = sum(1 for l in open(path) if "lines)" in l)
-        note = (f"A map of this project (stack, folders, {n} key files with sizes) is in {path}. "
-                f"Read it before exploring files one by one.")
+        note = (f"A map of this project (stack, the most-used functions and classes with line numbers, {n} files "
+                f"with sizes) is in {path}. Read it before exploring files one by one.")
     if note:
         print(json.dumps({"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": note}}))
 
@@ -194,7 +445,7 @@ def main():
     if root == os.path.expanduser("~"):
         sys.exit("Run this inside a project folder, not your home folder.")
     os.makedirs(os.path.join(root, ".claude"), exist_ok=True)
-    body = build(root)
+    body = build(root, seconds=15)
     with open(os.path.join(root, ".claude", "PROJECT_MAP.md"), "w") as f:
         f.write("\n".join(body))
     md = os.path.join(root, "CLAUDE.md")

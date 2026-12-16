@@ -115,11 +115,14 @@ Explain things simply: the user may not be technical.
   packages (give it a venv; it once pip-installed pytest into the user's system Python).
 - claude-free-usage prints NOKEY (not YES) for a provider whose key file is missing (Cloudflare also needs
   cloudflare-account); Kilo needs no key. The launcher shows NOKEY as an empty grey bar / "NO KEY" card, sorted last.
-- Token saving in usage_logger.py runs in this order for auto requests: `_filter_outputs` (command-aware
-  filters for test/install/build output by the Bash command; drops noise lines only, keeps errors/summary and the last
-  15 lines, notes what it hid; skips outputs < 1,500 chars or saving < 10%), `_trim_history`, then `_dedupe_outputs`
-  (a LATER identical tool output becomes a note; the earlier one is never changed, for the cache). All of it is
-  deterministic, so the conversation prefix stays byte-identical between steps.
+- Token saving in usage_logger.py runs in this order for auto requests: `_filter_outputs` (Bash, Grep and Glob
+  outputs: secrets hidden in every output by `_redact`; then, for outputs >= 1,500 chars: test/install/build/git/curl
+  noise lines dropped by the Bash command, search results grouped by file (`_group_matches`), path lists one line per
+  folder (`_group_paths`), library stack frames folded (`_fold_traces`), pretty JSON one value per line
+  (`_compact_json`), error lines a filter dropped put back (`_recover_critical`); kept only if >= 10% shorter),
+  `_trim_history`, `_dedupe_outputs` (a LATER identical tool output becomes a note; the earlier one is never changed,
+  for the cache), `_add_fix_hints`, then `_retire_old_pastes`. All of it is deterministic, so the conversation prefix
+  stays byte-identical between steps. Read tool results are never filtered or redacted (the AI edits from them).
 - Sticky routing: `_task_key` (hash of the first user message + system start) -> `_last_good` model, set on success
   for jobs main/fix/long/agent/explore, dropped on failure. `_sticky_ok` keeps it only if it can do the job and its
   code score is within 1 of the best available (equal for "fix").
@@ -133,6 +136,43 @@ Explain things simply: the user may not be technical.
 - `claude-free-taskcost` is a Stop hook in Claude Free settings: it sums `usage.log` lines between the user's last
   message and the end of the task and shows "🧾 Task: … tokens sent …" (two sessions at the same time mix their totals).
 - `claude-free-map` writes `.claude/PROJECT_MAP.md` and a short pointer block in the project's `CLAUDE.md`.
+  Both it and the `--session` map (in `~/.claude-free/maps/`) list the project's most-used functions/classes with line
+  numbers (`key_code`: regex definitions per language, PageRank over "file uses a name defined in file", <= 6,000
+  chars, <= 12 per file, test files and nested functions left out; 2.5 s time limit in `--session`).
+
+## Version 3.3: routing, safety and tests
+
+- Per-request fallbacks: for auto/auto-fast/auto-agent the pre-call hook sets `data["fallbacks"] = [{chosen: [...]}]`
+  from `_fallbacks()` (same job's candidates, only providers with a key, not busy/used up, max 2 per provider, at most
+  MAX_FALLBACKS=4; vision only to models that can see; long only to models whose ctx fits). LiteLLM 1.111 uses this
+  INSTEAD of config.yaml's fallbacks (no nested chains). config.yaml's lists stay as the safety net for named models.
+- LiteLLM reports only the FIRST failed model of a request to `async_log_failure_event`. `async_pre_call_deployment_hook`
+  (`_note_attempt`) reads `litellm_metadata.previous_models` before every attempt and `async_post_call_failure_hook`
+  (`_request_failed`) records the rest, so every failed attempt is in usage.log once (`_first_report` dedups), marked
+  busy and learned from.
+- Size: `_estimate_tokens` counts pictures as IMAGE_TOKENS (1,600) and PDFs by size, not their base64 length, and
+  non-English text by its real characters (LONG_TOKENS = 120,000 makes the job "long"). `_task_key` hashes the WHOLE
+  first user message (the first 4,000 chars were the same CLAUDE.md in every conversation of a project).
+- Z.ai's daily-limit code counts only as a quoted code ("1113"), so "211130 tokens" in another error no longer marks
+  a provider used up for the day.
+- Pictures/PDFs pasted into a typed message are replaced by a note with their OCR/PDF text once IMAGE_TURNS=2 newer
+  typed messages follow (`_retire_old_pastes`; the job stops being "vision"). Off: `CLAUDE_FREE_KEEP_IMAGES=1`.
+- Policy file: `~/.claude-free/policy.py` (`CLAUDE_FREE_POLICY`, set by run.sh; the Codex Edition sets `CODEX_POLICY`)
+  with `before_request(ctx)` / `after_response(ctx)`; example in `config/policy.example.py` (installed as
+  `~/.claude-free/policy.example.py`). Reloaded on change; errors go to `policy.log` and are ignored; `ctx.deny()`
+  refuses the request (403). A model changed by the policy gets its own fallback list.
+- TokenQuest: Codex Edition runs its own copy of this translator: `CLAUDE_FREE_DIR` moves keys/records (usage.log,
+  used-up.json, learned.json, policy.log; also read by claude-free-usage), every model has
+  `use_chat_completions_api: true` (Responses API -> chat; Claude Code requests unaffected) and
+  `request_timeout: 1800` (cloud models keep their own `timeout`). Reinstalling TokenQuest keeps it working.
+- `claude-free-fixpath` (PreToolUse, Bash) also returns `permissionDecision: "ask"` for pre-allowed commands with an
+  option that writes or reads any file: `git diff/log/show --output`, `git diff --no-index`, `tree -o`, `date -f`, `jq`
+  with `--rawfile/--slurpfile/-f` or a path outside the project.
+- The status line and the 🧾 task line read the conversation file from the end (`lines_backwards`); they used to read
+  all of it (0.6-0.8 s per refresh at 100 MB).
+- Tests (no keys, no internet; never touch ~/.claude-free): `python3 -m unittest discover -s tests -v`.
+  `tests/test_proxy_integration.py` runs the real LiteLLM (TokenQuest's venv, or `TQ_LITELLM=path`) with every model
+  pointed at `tests/fake_provider.py`; it is skipped when LiteLLM is missing. CI runs all of them after installing.
 
 ## 1. Check the computer
 
@@ -242,6 +282,7 @@ seconds. Or open **TokenQuest → Scan Models** (key 7): green lamps are online.
 | Translator | `~/.local/share/claude-free-proxy/` (`config.yaml`, `run.sh`, `usage_logger.py`, `venv/`) |
 | Translator service | `~/.config/systemd/user/claude-free-proxy.service` |
 | Usage log (no message text) | `~/.claude-free/usage.log` |
+| Your own routing rules (optional) | `~/.claude-free/policy.py` (example: `policy.example.py`), errors in `policy.log` |
 | Launcher | `~/.local/bin/claude-launcher`, `~/.local/share/applications/claude-launcher.desktop` |
 
 ## Troubleshooting
@@ -257,6 +298,9 @@ seconds. Or open **TokenQuest → Scan Models** (key 7): green lamps are online.
 | `429`, "quota exceeded", "free-models-per-day" | Daily free limit reached. Fallback tries other providers; otherwise wait for the reset or use `claude` / `claude-local`. `claude-free-usage` shows the state |
 | Gemini error mentioning `CachedContent` | Already handled by `usage_logger.py` (it strips cache marks). If it appears, make sure `config.yaml` has `callbacks: usage_logger.usage_logger_instance` |
 | "Invalid signature in thinking block" | The user switched providers inside one conversation: start a new session |
+| "Blocked by your TokenQuest policy: …" | The user's `~/.claude-free/policy.py` refused the request (`ctx.deny`). Change or delete that file; it is read again automatically |
+| Claude asks before `git diff --output=…`, `tree -o …`, `date -f …` or `jq` on a file outside the project | On purpose (`claude-free-fixpath` safety net): those options write or read any file. Normal `git diff`, `tree`, `jq` still run without asking |
+| A pasted screenshot is "removed by TokenQuest" | After two more typed messages it becomes a note with its text, so a stronger coding model can take over. Paste it again if needed, or set `CLAUDE_FREE_KEEP_IMAGES=1` in `~/.local/share/claude-free-proxy/run.sh` and `claude-free-service restart` |
 | A free model was removed (`404`, "model not found") | Free models change. Edit `~/.local/share/claude-free-proxy/config.yaml` (model list and fallbacks), then `claude-free-service restart`. See https://openrouter.ai/models?q=free |
 | `claude` (Pro) suddenly asks to log in or uses the wrong model | Some `ANTHROPIC_*` variable leaked into the shell or `~/.claude/settings.json`: remove it, open a new terminal, run `claude` → `/login` |
 | `claude-local` extremely slow | Normal on a CPU for the first reply (1–2 min). Close browsers; check `ollama ps`. Needs the translator running |

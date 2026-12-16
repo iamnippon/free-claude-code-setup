@@ -19,8 +19,9 @@
 
 <sub>▶ [Watch a real task from start to finish](docs/demo.mp4) (recorded with version 2, before the new name)</sub>
 
-### 🆕 New in 3.2, 3.1 and 3.0
+### 🆕 New in 3.3, 3.2, 3.1 and 3.0
 
+- **3.3: smarter backups, more token saving, safer.** When an AI fails, the backups are chosen for that request (with a key, not busy, able to see your picture), and every failed try is remembered. Search results, file lists, error traces and JSON are sent shorter; keys and passwords in command output never leave your computer; an old pasted screenshot stops tying you to a weaker AI; the project map lists the most-used code with line numbers; the status line no longer slows down in long sessions; optional rules of your own (`policy.py`). [Details](#version-33-smarter-backups-more-saving-safer)
 - **3.2: it learns which AI works best on your computer** and picks that one first. See [Power boosts](#-power-boosts-what-tokenquest-adds-to-claude-code).
 - **3.1, Windows fixes:** the Claude terminal no longer closes by itself after a few seconds, and updating cleanly replaces the old version without using more space each time. [Details](#version-31-windows-fixes)
 
@@ -77,13 +78,18 @@ Plain Claude Code with a free AI runs out of quota fast and gets stuck when that
 | **Stays on one AI per task** | Once an AI is doing well on a task, the next steps stay with it, so the provider's cache keeps working (cheaper and faster). It moves on only if that AI fails or a much better coder is needed. | [OmniRoute](https://github.com/diegosouzapw/OmniRoute) ("last-known-good" routing) |
 | **Skips a provider that's down** | When two models of one provider fail within two minutes, the whole provider is skipped for a while, instead of trying its models one by one. | [OmniRoute](https://github.com/diegosouzapw/OmniRoute) (circuit breaker) |
 | **Busy AI? Next one takes over** | A busy or failing AI is skipped for 1 to 15 minutes, and the next one answers at once. | TokenQuest |
+| **Backups chosen for each request** 🆕 | If the chosen AI fails, the next ones are picked for that request: only providers you have a key for, not busy or used up, able to see your picture or hold a long conversation, at most two per provider. Every failed try is counted, so it is skipped next time. | TokenQuest |
+| **Your own rules** 🆕 | Optional: a small `policy.py` can pick a model, add instructions or refuse requests (for example "never send this project to provider X"). Errors in it are ignored, so it can't break anything. | [claude-code-router](https://github.com/musistudio/claude-code-router) (custom router) |
 | **Knows what's used up** | Remembers which providers hit today's free limit and skips them until they refill. | TokenQuest |
 
 **✂️ Saves tokens** (more details in [How it saves tokens](#6-how-it-saves-tokens))
 
 | Boost | What it does for you | Idea from |
 |---|---|---|
-| **Filters noisy output** | Long output from tests, installs and builds is cut to what matters: errors, warnings, the summary. Measured: a pytest run 12,308 → 716 characters, a pip install 7,584 → 786. | [OmniRoute](https://github.com/diegosouzapw/OmniRoute) (command-aware filters) |
+| **Filters noisy output** | Long output from tests, installs, builds, `git clone/pull` and downloads is cut to what matters: errors, warnings, the summary. Measured: a pytest run 12,308 → 716 characters, a pip install 7,584 → 786. Error lines are never lost: any a filter would hide are put back. | [OmniRoute](https://github.com/diegosouzapw/OmniRoute) (command-aware filters), [token-saver](https://github.com/ppgranger/token-saver) (error-line recovery) |
+| **Shorter search results and file lists** 🆕 | `grep`/search results name each file once; long file lists (`find`, the Glob tool) become one line per folder. Measured: a 400-file `find` 51,109 → 12,725 characters, a project-wide `grep -rn` 24,909 → 17,447. | [rtk](https://github.com/rtk-ai/rtk), [token-saver](https://github.com/ppgranger/token-saver) |
+| **Shorter error traces and JSON** 🆕 | Stack frames inside installed libraries are folded (your own code's frames and every error message stay); pretty-printed JSON is sent one value per line. Measured: a Python error through three libraries 10,805 → 3,780 characters. | [token-saver](https://github.com/ppgranger/token-saver), [Tamp](https://github.com/sliday/tamp) |
+| **Old pasted pictures become text** 🆕 | A screenshot you pasted is sent again with every step and keeps the whole task on the few AIs that can see. Two messages later it becomes a short note with the text found in it, and the stronger coding AIs take over. | [Tamp](https://github.com/sliday/tamp) (stale images) |
 | **Sends repeated output once** | If a command prints exactly the same thing again, the AI gets a short note instead of a second copy. | [OmniRoute](https://github.com/diegosouzapw/OmniRoute) (deduplication) |
 | **Trims old history** | Old command output becomes a one-line note; recent steps stay whole. Measured: −35% on a 79-step website task, −60% on a 27-PDF task. | TokenQuest |
 | **Text instead of pictures** | Screenshots and PDFs that are mostly text are sent as text (OCR), about 7,500 → 280 tokens for a screenshot. | TokenQuest |
@@ -97,6 +103,7 @@ Plain Claude Code with a free AI runs out of quota fast and gets stuck when that
 | **Syntax check after every edit** | Right after the AI edits a Python, JavaScript, shell, JSON, YAML, TOML or XML file, it's checked. A broken file is reported to the AI at once, not three steps later. | [ECC](https://github.com/affaan-m/ECC) (post-edit hooks) |
 | **Fix hints** | When a build or test fails, the AI gets a one-line hint for that kind of error (missing command, permission, pytest, Node, Python, TypeScript, Rust, Java, Go). | [ECC](https://github.com/affaan-m/ECC) |
 | **Save points** | `/savepoint` writes your progress down, so Pro, Free or Offline can carry on later. | TokenQuest |
+| **Project map with the most-used code** 🆕 | The automatic project map now lists the functions and classes the rest of the project uses most, with line numbers, so the AI opens the right file at the right line instead of exploring. | [aider](https://github.com/Aider-AI/aider) (repo map) |
 
 **🎒 Everyday tools**
 
@@ -107,9 +114,11 @@ Plain Claude Code with a free AI runs out of quota fast and gets stuck when that
 | **Internet search** | `claude-search` finds and reads web pages for research with sources. |
 | **Offline mode** | AI on your own computer, no internet, nothing leaves it. |
 | **Privacy** | Your e-mail address is removed from every request before it leaves your computer. |
+| **Secrets stay home** 🆕 | API keys, tokens, passwords and private keys in command output (`env`, `cat .env`, a `grep` that finds a key) are hidden before a request goes to a free AI. Your files are not changed. Idea from [token-saver](https://github.com/ppgranger/token-saver). |
+| **Safety net** 🆕 | The few read-only commands that run without asking (`git diff`, `tree`, `date`, `jq`) now ask first when an option would write or read any file, like `git diff --output=~/.bashrc`. |
 | **Energy meter** | See how much free AI is left per provider and when it refills; **NO KEY** when one isn't set up. |
 
-Thanks to the open-source projects [OmniRoute](https://github.com/diegosouzapw/OmniRoute) and [ECC](https://github.com/affaan-m/ECC) for the ideas marked above. The code here is written for TokenQuest; nothing of theirs is bundled.
+Thanks to the open-source projects [OmniRoute](https://github.com/diegosouzapw/OmniRoute), [ECC](https://github.com/affaan-m/ECC), [rtk](https://github.com/rtk-ai/rtk), [token-saver](https://github.com/ppgranger/token-saver), [Tamp](https://github.com/sliday/tamp), [aider](https://github.com/Aider-AI/aider) and [claude-code-router](https://github.com/musistudio/claude-code-router) for the ideas marked above. The code here is written for TokenQuest; nothing of theirs is bundled.
 
 ## 1. How much free AI do I get?
 
@@ -496,7 +505,7 @@ Every step Claude takes re-sends its instructions and tool list before your actu
 - **Documents with one request: `claude-write`.** `claude-write "3-page essay on AI's contribution to humanity" essay.pdf` sends one short request (no agent loop, no tool list, hidden "thinking" switched off), then builds the file. Measured: **a 3-page essay in ~1,500 tokens and 14 s**, versus ~42,000 through Claude Free. Page counts are fitted exactly by adjusting the text size slightly (`claude-make --pages 3`), at no token cost. Claude Free uses it by itself for standalone documents (~15,000 tokens).
 - **Documents in a few steps.** Asked for a PDF, Word file, slides or a spreadsheet, the free AI writes the content once as simple Markdown and runs `claude-make`, which builds the finished file (clean styling, page or slide count reported). No checking fonts or installed tools first, no safety checks. Measured (Claude Free, auto mode): a **3-page PDF** in 6 steps, 28 s, ~48K tokens sent (81% cached), 0 safety checks; a **6-slide PowerPoint** with speaker notes in 4 steps, 14 s. Before, a similar PDF request used ~242K tokens and never produced the file.
 - **Code without waste.** The free AI is told to change files with Edit instead of rewriting them, and to write big files in parts, so a failed reply loses little. Measured: a tested Python to-do app in 4 steps, 30 s (only running the code is safety-checked).
-- **Project map, automatically.** When Claude Free starts in a project (a git folder or one with code files), it makes a compact map (stack, folders, files with sizes) in `~/.claude-free/maps/`, outside your project, and tells the AI where it is: one short note instead of many exploring steps. It refreshes once a day. `claude-free-map` still writes a map into the project itself if you want one for Pro and Offline too.
+- **Project map, automatically.** When Claude Free starts in a project (a git folder or one with code files), it makes a compact map (stack, the most-used functions and classes with their line numbers, folders, files with sizes) in `~/.claude-free/maps/`, outside your project, and tells the AI where it is: one short note instead of many exploring steps. It refreshes once a day and takes well under a second. `claude-free-map` still writes a map into the project itself if you want one for Pro and Offline too.
 - **Scanned PDFs are read by OCR inside `claude-peek`** (first 10 pages), so the AI no longer opens 5–7 MB page pictures or runs OCR tools itself (that caused failed requests and safety checks).
 - **`claude-peek` output comes in parts of ~12K characters** (under Claude Free's 15K command-output limit), so nothing is cut off, saved to a file and read twice. The last line says how to get the next part.
 - **JSON is read with `jq`** (pre-allowed) instead of `python3 -c`, which needed a ~35K-token safety check each time.
@@ -507,7 +516,11 @@ Every step Claude takes re-sends its instructions and tool list before your actu
 - Claude keeps up to **120K tokens** of conversation, then summarises the oldest part.
 - File reads are capped at **12K tokens** and command output at **15K characters**.
 - **Old command output is replaced by a one-line note.** The last 6 outputs stay whole; older ones become "[old output removed … it began: …]" (the AI runs or reads it again if it still needs it), and so do big old file writes. The cut point moves only every 8 outputs, so the provider's cache keeps working. Replayed on a real 79-step website task: **−35%** tokens sent; on the 27-PDF task **−60%**. This matters because free providers count every token sent, also cached ones, against the daily limit.
-- Images go only to models that can see them, so a text-only model is never sent an image.
+- Images go only to models that can see them, so a text-only model is never sent an image. That includes the backups: a picture request only falls back to models that can see.
+- **Search results, file lists, error traces and JSON are sent shorter** (3.3). Search hits name each file once, long file lists become one line per folder, stack frames inside installed libraries are folded (your own code's frames and all error messages stay), pretty JSON becomes one value per line. Any error line a filter would have dropped is put back at the end. Measured: a 400-file `find` −76%, a project-wide `grep -rn` −30%, a Python error through three libraries −66%. Like the other filters, the result depends only on the output itself, so the cache keeps working.
+- **An old pasted picture becomes text** (3.3). A screenshot pasted into the chat used to be sent again with every step (~1,600 tokens each) and kept the whole task on the few AIs that can see, which are weaker coders. After you have typed two more messages it becomes a short note with the text found in it, so the stronger coding AIs take over. Turn it off with `CLAUDE_FREE_KEEP_IMAGES=1` in the translator's environment.
+- **Secrets are hidden** (3.3). Keys, tokens, passwords and private keys in command output are replaced by "[secret hidden by TokenQuest]" before a request leaves your computer (free tiers may keep what you send them). Files you or the AI read with the Read tool are never changed, so editing them works as before.
+- **Size is counted correctly** (3.3). A pasted screenshot counts as ~1,600 tokens, not by the length of its encoded data, and text in other languages (Bengali, Hindi, Chinese…) by its real letters, so a request is no longer mistaken for a very long one and sent to a slower AI.
 
 ---
 
@@ -593,6 +606,20 @@ TokenQuest is an independent project. It is not made by, or affiliated with, Ant
 ---
 
 ## Version history
+
+### Version 3.3: smarter backups, more saving, safer
+- **Backups chosen for each request.** When the chosen AI fails, the translator no longer walks fixed lists that tried AIs you have no key for, AIs that were busy or used up, text-only AIs for pictures and small AIs for long conversations. Each request now carries its own short list of backups (at most 4, at most 2 per provider) that can take it right now.
+- **Every failed try is counted.** The translator only heard about the first failed AI of a request; the backups that failed after it were not marked busy, not learned from and missing from `claude-free-usage`. Now each one is.
+- **Shorter search results, file lists, error traces and JSON**, `git clone/pull` and download progress filtered, and error lines a filter would drop are put back. Ideas from [rtk](https://github.com/rtk-ai/rtk), [token-saver](https://github.com/ppgranger/token-saver) and [Tamp](https://github.com/sliday/tamp).
+- **Secrets stay home:** keys, tokens and passwords in command output are hidden before a request goes to a free AI.
+- **An old pasted screenshot becomes text** two messages later, so the stronger coding AIs take over again.
+- **The project map lists the most-used code with line numbers** (idea from [aider](https://github.com/Aider-AI/aider)'s repo map).
+- **Your own rules:** an optional `~/.claude-free/policy.py` (example installed next to it as `policy.example.py`), idea from [claude-code-router](https://github.com/musistudio/claude-code-router).
+- **Safety net:** `git diff --output=…`, `tree -o …`, `date -f …` and `jq` on files outside the project ask first.
+- **Fixes:** a size such as "211130 tokens" in an error no longer marks Z.ai as used up for the day; two conversations in the same project no longer count as one task; a big screenshot or non-English text no longer makes a request look "very long"; the random OpenRouter model is no longer a backup for pictures.
+- **Faster status line in long sessions:** it read the whole conversation file on every refresh (0.6–0.8 s at 100 MB); now it reads from the end (under 1 ms).
+- **Works with TokenQuest: Codex Edition:** the Codex Edition's own translator uses this one; its settings are now built in, so updating TokenQuest no longer undoes them.
+- **Automatic tests:** 48 tests, including the real translator against a fake AI provider (no keys, no internet), run on every change.
 
 ### Version 3.2: learns which AI works best
 - **Learns which AI works best on your computer.** After each step it notes whether the command or test that AI ran worked, whether the AI errored or timed out, and how fast it was, and tries the better AI first next time. Saved in `~/.claude-free/learned.json` (names and numbers only), recent use counts most, old results fade. Steps blocked by a permission prompt don't count against the AI. `claude-free-usage --learned` shows it. Tested: two live coding tasks passed (8 and 10 tests, 49 s and 36 s) while it recorded the results.

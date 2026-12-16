@@ -5,6 +5,7 @@ time, model asked for (group), provider, real model, tokens, ok/failed, short er
 No keys and no message contents are recorded.
 """
 import asyncio
+import base64
 import datetime as dt
 import hashlib
 import json
@@ -12,12 +13,20 @@ import os
 import re
 import shutil
 import subprocess
+import tempfile
 import time
 from zoneinfo import ZoneInfo
 
-from litellm.integrations.custom_logger import CustomLogger
+try:
+    from litellm.integrations.custom_logger import CustomLogger
+except ImportError:          # the unit tests (tests/) run without LiteLLM
+    class CustomLogger:      # noqa: D101
+        pass
 
-LOG_PATH = os.path.expanduser("~/.claude-free/usage.log")
+# CLAUDE_FREE_DIR: the folder for keys and records. TokenQuest uses ~/.claude-free. A second translator that
+# shares this program (TokenQuest: Codex Edition, port 4001) sets its own folder, so the two never mix quotas.
+STATE_DIR = os.environ.get("CLAUDE_FREE_DIR") or os.path.expanduser("~/.claude-free")
+LOG_PATH = os.path.join(STATE_DIR, "usage.log")
 MAX_BYTES = 5 * 1024 * 1024  # rotate at 5 MB (keeps one old file)
 
 
@@ -32,34 +41,57 @@ def _cached(slo, response_obj):
         return 0
 
 
+# What a provider's "limit reached" message looks like. Z.ai's code 1113 only counts when quoted as a code
+# ("1113" / '1113'), so a size such as "211130 tokens" in another error is never read as a daily limit.
+_DAILY_SIGNS = re.compile(r"PerDay|per-day|per day|daily_limit|daily limit|neurons|[\"']1113[\"']")
+_HOURLY_SIGNS = re.compile(r"Rate limit exceeded for free models")   # Kilo: 200 free requests/hour per internet address
+
+
+def _error_text(code, cls, msg, provider, group):
+    """The short error kept in usage.log ("503 ServiceUnavailableError daily-limit"); notes a used-up provider."""
+    err = f"{code} {cls or ''}".strip()[:60]
+    msg = str(msg or "")
+    if "CachedContent" in msg or "cachedContents" in msg:
+        return "cache-not-allowed (free tier)"
+    if _DAILY_SIGNS.search(msg):
+        _mark_used_up(provider or "", group or "")
+        return err + " daily-limit"
+    if _HOURLY_SIGNS.search(msg):
+        _mark_used_up(provider or "", group or "")
+        return err + " hourly-limit"
+    return err
+
+
+def _append_log(line):
+    if os.path.exists(LOG_PATH) and os.path.getsize(LOG_PATH) > MAX_BYTES:
+        os.replace(LOG_PATH, LOG_PATH + ".1")
+    fd = os.open(LOG_PATH, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+    with os.fdopen(fd, "a") as f:
+        f.write(json.dumps(line) + "\n")
+
+
 def _write(kwargs, ok, response_obj=None, secs=None):
     try:
         slo = kwargs.get("standard_logging_object") or {}
+        call_id = kwargs.get("litellm_call_id") or slo.get("id") or ""
+        group = slo.get("model_group") or ""
         err = ""
         if not ok:
             info = slo.get("error_information") or {}
-            code = info.get("error_code") or ""
-            err = f"{code} {info.get('error_class') or ''}".strip()[:60]
-            msg = str(slo.get("error_str") or info.get("error_message") or "")
-            if "CachedContent" in msg or "cachedContents" in msg:
-                err = "cache-not-allowed (free tier)"
-            elif any(x in msg for x in ("PerDay", "per-day", "per day", "1113", "daily_limit", "daily limit", "neurons")):
-                err = err + " daily-limit"
-                _mark_used_up(slo.get("custom_llm_provider") or "", slo.get("model_group") or "")
-            elif "Rate limit exceeded for free models" in msg:   # Kilo: 200 free requests/hour per internet address
-                err = err + " hourly-limit"
-                _mark_used_up(slo.get("custom_llm_provider") or "", slo.get("model_group") or "")
+            err = _error_text(info.get("error_code") or "", info.get("error_class"),
+                              slo.get("error_str") or info.get("error_message"), slo.get("custom_llm_provider"), group)
+            if not _first_report(call_id, group):
+                return                     # this attempt was already logged from the fallback walk
         if not ok:
-            _mark_busy(slo.get("model_group") or "", err)
+            _mark_busy(group, err)
         else:
-            _mark_ok(slo.get("model_group") or "")
-        _remember_good(kwargs.get("litellm_call_id") or slo.get("id"), slo.get("model_group") or "", ok)
-        _learn_request(_JOB_BY_CALL.get(kwargs.get("litellm_call_id") or slo.get("id") or ""), slo.get("model_group") or "",
-                       ok, err, secs, slo.get("completion_tokens") or 0)
+            _mark_ok(group)
+        _remember_good(call_id, group, ok)
+        _learn_request(_JOB_BY_CALL.get(call_id), group, ok, err, secs, slo.get("completion_tokens") or 0)
         line = {
             "t": time.strftime("%Y-%m-%dT%H:%M:%S"),
-            "group": slo.get("model_group") or "",
-            "provider": PROVIDER.get(slo.get("model_group") or "", "") if slo.get("custom_llm_provider") == "hosted_vllm" else (slo.get("custom_llm_provider") or ""),
+            "group": group,
+            "provider": PROVIDER.get(group, "") if slo.get("custom_llm_provider") == "hosted_vllm" else (slo.get("custom_llm_provider") or ""),
             "model": slo.get("model") or kwargs.get("model") or "",
             "in": slo.get("prompt_tokens") or 0,
             "out": slo.get("completion_tokens") or 0,
@@ -68,20 +100,99 @@ def _write(kwargs, ok, response_obj=None, secs=None):
             "err": err,
         }
         try:
-            job = _JOB_BY_CALL.get(kwargs.get("litellm_call_id") or slo.get("id") or "")
+            job = _JOB_BY_CALL.get(call_id)
             if job and job != "main":
                 line["kind"] = job          # which job the translator chose this model for
             elif "You are a security monitor" in str(kwargs.get("input") or "")[:20000]:
                 line["kind"] = "check"      # auto mode's safety check (see _is_safety_check)
         except Exception:
             pass
-        if os.path.exists(LOG_PATH) and os.path.getsize(LOG_PATH) > MAX_BYTES:
-            os.replace(LOG_PATH, LOG_PATH + ".1")
-        fd = os.open(LOG_PATH, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
-        with os.fdopen(fd, "a") as f:
-            f.write(json.dumps(line) + "\n")
+        if ok:
+            _HOPS.pop(call_id, None)        # the request is answered: nothing left to track
+        _append_log(line)
     except Exception:
         pass  # logging must never break a request
+
+
+# ---------------- every fallback attempt is counted ----------------
+# LiteLLM tells the logger only about the FIRST failed model of a request. When the next ones fail too, nobody
+# heard of it: they were not skipped as busy, not learned from, and missing from usage.log. Before each attempt
+# LiteLLM lists the attempts that failed so far (litellm_metadata.previous_models), so they are recorded there;
+# models still unaccounted for when the whole request fails are recorded at the end.
+_HOPS = {}          # request id -> {"tried": [groups in order], "logged": {groups already recorded}}
+_EXC_CODE = {"ServiceUnavailableError": 503, "RateLimitError": 429, "Timeout": 408, "APIConnectionError": 500,
+             "InternalServerError": 500, "BadGatewayError": 502, "APIError": 500, "BadRequestError": 400,
+             "ContextWindowExceededError": 400, "ContentPolicyViolationError": 400, "NotFoundError": 404,
+             "AuthenticationError": 401, "PermissionDeniedError": 403, "UnprocessableEntityError": 422,
+             "RouterRateLimitError": 429}
+
+
+def _hops(call_id):
+    if len(_HOPS) > 500:
+        _HOPS.clear()
+    return _HOPS.setdefault(call_id, {"tried": [], "logged": set()})
+
+
+def _first_report(call_id, group):
+    """True the first time a failed attempt of this request on this model is reported (no double lines)."""
+    if not call_id or not group:
+        return True
+    st = _hops(call_id)
+    if group in st["logged"]:
+        return False
+    st["logged"].add(group)
+    return True
+
+
+def _hop_failed(call_id, group, exc_type, exc_text, model=""):
+    """A fallback attempt failed and LiteLLM did not report it: record it like any other failure."""
+    if not group or not _first_report(call_id, group):
+        return
+    code = _EXC_CODE.get(exc_type or "", "")
+    if not code:
+        m = re.search(r"\b([45]\d\d)\b", str(exc_text or "")[:300])
+        code = m.group(1) if m else 500
+    err = _error_text(code, exc_type or "FallbackFailed", exc_text, PROVIDER.get(group, ""), group)
+    _mark_busy(group, err)
+    _remember_good(call_id, group, False)
+    _learn_request(_JOB_BY_CALL.get(call_id), group, False, err, None, 0)
+    line = {"t": time.strftime("%Y-%m-%dT%H:%M:%S"), "group": group, "provider": PROVIDER.get(group, ""),
+            "model": model or group, "in": 0, "out": 0, "cached": 0, "ok": False, "err": err}
+    job = _JOB_BY_CALL.get(call_id)
+    if job and job != "main":
+        line["kind"] = job
+    try:
+        _append_log(line)
+    except Exception:
+        pass
+
+
+def _note_attempt(kwargs):
+    """Called by LiteLLM before every attempt (first model and each fallback)."""
+    md = kwargs.get("litellm_metadata") or kwargs.get("metadata") or {}
+    call_id = kwargs.get("litellm_call_id") or ""
+    if not call_id or not isinstance(md, dict):
+        return
+    st = _hops(call_id)
+    group = md.get("model_group")
+    if group and group not in st["tried"]:
+        st["tried"].append(group)
+    for prev in md.get("previous_models") or []:
+        if isinstance(prev, dict):
+            _hop_failed(call_id, prev.get("model_group"), prev.get("exception_type"),
+                        prev.get("exception_string"), prev.get("model") or "")
+
+
+def _request_failed(call_id, exc=None):
+    """Every model of the request failed: the ones LiteLLM never reported count as failed too (the last one
+    with the error the request ended with)."""
+    st = _HOPS.get(call_id) if call_id else None
+    tried = list((st or {}).get("tried", []))
+    for i, group in enumerate(tried):
+        if group not in st["logged"]:
+            last = exc is not None and i == len(tried) - 1
+            _hop_failed(call_id, group, type(exc).__name__ if last else "FallbackFailed", str(exc)[:500] if last else "")
+    _HOPS.pop(call_id, None)
 
 
 # ---------------- automatic model choice: the suitable AI for each job ----------------
@@ -114,7 +225,7 @@ STRENGTHS = {
     "cf-oss-120b":        dict(code=3, see=0, speed=3, prose=3, supply=1, ctx=128,  limit="tokens", jobs="main check agent"),
     "nemotron-fast":      dict(code=2, see=0, speed=5, prose=2, supply=1, ctx=1000, limit="requests", jobs="main"),
     "groq-oss-20b":       dict(code=2, see=0, speed=5, prose=2, supply=1, ctx=8,    limit="requests", jobs="fast"),
-    "openrouter-free":    dict(code=1, see=2, speed=3, prose=2, supply=1, ctx=200,  limit="requests", jobs="main vision agent"),
+    "openrouter-free":    dict(code=1, see=0, speed=3, prose=2, supply=1, ctx=200,  limit="requests", jobs="main agent"),   # a random free model: may not see
     "kilo-auto":          dict(code=1, see=0, speed=2, prose=2, supply=2, ctx=256,  limit="requests", jobs="main"),
 }
 # How each job weighs the strengths. "spare_best" keeps the top coders (code 5) for the main work.
@@ -156,8 +267,7 @@ PROVIDER = {"gemini-lite": "gemini", "vision-gemini": "gemini", "gemma": "gemini
             "kilo-nemotron": "kilo", "kilo-muse": "kilo", "kilo-auto": "kilo",
             "nova-lite": "nova", "nova-pro": "nova"}
 ACCOUNT_WIDE = {"openrouter", "cloudflare", "kilo"}   # one limit for the whole account (Kilo: per internet address)
-USED_UP_FILE = os.path.expanduser("~/.claude-free/used-up.json")
-LONG_CHARS = 120_000 * 4      # about 120K tokens
+USED_UP_FILE = os.path.join(STATE_DIR, "used-up.json")
 
 
 def _next_reset(provider):
@@ -172,7 +282,8 @@ def _next_reset(provider):
 
 def _load_used_up():
     try:
-        d = json.load(open(USED_UP_FILE))
+        with open(USED_UP_FILE) as f:
+            d = json.load(f)
         return {k: v for k, v in d.items() if v > time.time()}
     except Exception:
         return {}
@@ -316,7 +427,56 @@ def _system_text(data):
     return sysp if isinstance(sysp, str) else " ".join(p.get("text", "") for p in sysp or [] if isinstance(p, dict))
 
 
-def _job(data):
+# ---------------- how big a request is ----------------
+# Pictures and PDFs travel as base64 text: a 1 MB screenshot is 1.3 million characters but costs a vision model
+# about 1,600 tokens, so media is counted by kind, not by length. Text in other scripts (Bengali, Hindi, Chinese...)
+# needs more tokens per character than English, and JSON would hide it behind \uXXXX escapes, so it is measured
+# from the real characters.
+IMAGE_TOKENS = 1600
+LONG_TOKENS = 120_000         # "long": only models that can hold a very long conversation
+
+
+def _media_chars(obj):
+    """(base64 characters in pictures/PDFs, picture tokens) anywhere in a request part."""
+    chars = toks = 0
+    stack = [obj]
+    while stack:
+        o = stack.pop()
+        if isinstance(o, dict):
+            src = o.get("source")
+            if o.get("type") in ("image", "document") and isinstance(src, dict) and isinstance(src.get("data"), str):
+                n = len(src["data"])
+                chars += n
+                toks += IMAGE_TOKENS if o["type"] == "image" else n // 33    # PDFs: ~1,500-3,000 tokens a page
+                continue
+            if o.get("type") == "image_url":
+                url = (o.get("image_url") or {}).get("url", "") if isinstance(o.get("image_url"), dict) else str(o.get("image_url") or "")
+                chars += len(url)
+                toks += IMAGE_TOKENS
+                continue
+            stack.extend(o.values())
+        elif isinstance(o, list):
+            stack.extend(o)
+    return chars, toks
+
+
+def _estimate_tokens(data):
+    """About how many tokens the request sends (messages, system prompt and tool list)."""
+    total = 0
+    for key in ("messages", "system", "tools"):
+        part = data.get(key)
+        if not part:
+            continue
+        text = json.dumps(part, ensure_ascii=False)
+        media, media_toks = _media_chars(part)
+        n = max(0, len(text) - media)
+        extra = len(text.encode("utf-8", "replace")) - len(text)      # extra bytes of non-English letters
+        other = min(n, int(extra / 1.5))                                # ~ how many such letters
+        total += (n - other) // 4 + int(other / 1.5) + media_toks
+    return total
+
+
+def _job(data, tokens=None):
     """What this request is for: main, fix, vision, long, write, fast, check, agent or explore."""
     asked = data.get("model")
     if asked == "auto-fast":
@@ -327,7 +487,7 @@ def _job(data):
         return "vision"
     if asked == "auto-agent":
         return "explore" if "You are a fast code explorer" in _system_text(data)[:20000] else "agent"
-    if len(json.dumps(data.get("messages", ""))) + len(json.dumps(data.get("system", ""))) > LONG_CHARS:
+    if (tokens if tokens is not None else _estimate_tokens(data)) > LONG_TOKENS:
         return "long"
     if not data.get("tools"):
         return "write"
@@ -360,12 +520,14 @@ _last_good = {}     # task -> model that answered its last step
 
 
 def _task_key(data):
-    """A task is one conversation: its first user message (sub-agents have their own) plus its job family."""
+    """A task is one conversation: its first user message (sub-agents have their own) plus its job family.
+    The WHOLE first message counts: it starts with the same project notes (CLAUDE.md) in every conversation
+    of a project, so its first few thousand characters alone could not tell two conversations apart."""
     msgs = data.get("messages") or []
     first = next((m for m in msgs if isinstance(m, dict) and m.get("role") == "user"), None)
     if not first:
         return None
-    raw = _text_of(first.get("content"))[:4000] + "|" + _system_text(data)[:300]
+    raw = _text_of(first.get("content")) + "|" + _system_text(data)[:300]
     return hashlib.sha1(raw.encode("utf-8", "replace")).hexdigest()[:16]
 
 
@@ -391,10 +553,19 @@ def _sticky_ok(name, job, names, used_up):
     return STRENGTHS[name]["code"] >= STRENGTHS[best]["code"] - (0 if job == "fix" else 1)
 
 
-def _choose(data, job=None, task=None):
-    job = job or _job(data)
-    tokens = (len(json.dumps(data.get("messages", ""))) + len(json.dumps(data.get("system", "")))) // 4
-    names = _ranked(job, tokens) or _ranked(job) or _ranked("main")
+def _candidates(job, tokens):
+    """Models that may do this job, best first. A job with no usable model of its own borrows the normal coding
+    models, except pictures: a model that can't see would only fail on them."""
+    names = _ranked(job, tokens) or _ranked(job)
+    if job not in ("main", "vision"):
+        names += [n for n in (_ranked("main", tokens) or _ranked("main")) if n not in names]
+    return names or _ranked("main")
+
+
+def _choose(data, job=None, task=None, tokens=None):
+    tokens = _estimate_tokens(data) if tokens is None else tokens
+    job = job or _job(data, tokens)
+    names = _candidates(job, tokens)
     used_up = _load_used_up()
     last = _last_good.get(task) if task else None
     if last and _sticky_ok(last, job, names, used_up):
@@ -402,12 +573,37 @@ def _choose(data, job=None, task=None):
     for name in names:
         if _available(name, used_up):
             return name
-    if job != "main":   # none of this job's models can be used (e.g. no keys for them): any main model will do
-        for name in _ranked("main"):
-            if _available(name, used_up):
-                return name
     keyed = [n for n in names if PROVIDER.get(n) not in _NO_KEY]
     return (keyed or names)[0]   # everything used up: try the best one anyway (it will say so)
+
+
+# ---------------- smart fallbacks: the next models to try, chosen for THIS request ----------------
+# LiteLLM's fallback lists in config.yaml are fixed. They tried models with no key, models known to be busy or
+# used up for the day, text-only models for pictures and 8K-token models for 60K-token requests, one failed
+# request after another (the 400/401/404 errors in old usage logs). So every "auto" request now carries its own
+# list (LiteLLM uses it instead of config.yaml's): the next best models for the same job that can take this
+# request right now, at most MAX_FALLBACKS, and at most two per provider (when a provider is down, all its
+# models usually are). The lists in config.yaml stay as the safety net for models asked for by name.
+MAX_FALLBACKS = 4
+
+
+def _fallbacks(job, chosen, tokens, used_up=None):
+    used_up = _load_used_up() if used_up is None else used_up
+    names = _candidates(job, tokens)
+    per_provider = {PROVIDER.get(chosen, chosen): 1}
+    out, spare = [], []
+    for n in names:
+        if n == chosen or PROVIDER.get(n) in _NO_KEY:
+            continue
+        prov = PROVIDER.get(n, n)
+        if not _available(n, used_up) or per_provider.get(prov, 0) >= 2:
+            spare.append(n)
+            continue
+        per_provider[prov] = per_provider.get(prov, 0) + 1
+        out.append(n)
+    if len(out) < 2:    # hardly anything free right now: "busy" is a guess, so try the best of the rest too
+        out += [n for n in spare if n not in used_up and PROVIDER.get(n) not in used_up][:2 - len(out)]
+    return out[:MAX_FALLBACKS]
 
 
 # ---------------- learning: which AI does each job best on THIS computer ----------------
@@ -420,7 +616,7 @@ def _choose(data, job=None, task=None):
 # Each is a moving average (recent use counts most). The bonus is small next to the fixed scores (at most
 # LEARN_MAX points), grows with the number of samples, and fades if a model is not used for a while
 # (half-life LEARN_HALF_LIFE days), so a bad day cannot lock a model out for good. Delete the file to start over.
-LEARN_FILE = os.path.expanduser("~/.claude-free/learned.json")
+LEARN_FILE = os.path.join(STATE_DIR, "learned.json")
 LEARN_MAX = 5.0
 LEARN_RATE = 0.08               # weight of the newest sample in the moving averages
 LEARN_HALF_LIFE = 7 * 86400
@@ -434,7 +630,8 @@ _NOT_MODELS_FAULT = re.compile(r"requires approval|Permission to use .* (has bee
 
 def _learn_load():
     try:
-        d = json.load(open(LEARN_FILE))
+        with open(LEARN_FILE) as f:
+            d = json.load(f)
         return d if isinstance(d, dict) and isinstance(d.get("models"), dict) else {"models": {}}
     except Exception:
         return {"models": {}}
@@ -602,13 +799,16 @@ def _trim_history(messages):
                             inp[k] = v[:200] + f"\n[... {len(v) - 200:,} more characters, already applied to the file ...]"
 
 
-# ---------------- command-aware output filters (idea from OmniRoute's "RTK" engine) ----------------
-# Most of what a coding task sends is command output, and much of it is noise: passing tests, download
-# progress, "Requirement already satisfied", colour codes, a line repeated 500 times. For long outputs of
-# known noisy commands, those lines are dropped (with a note saying how many). Errors, warnings, failures,
-# summaries and anything unknown are kept. The result only depends on the output itself, so the same
-# conversation stays byte-for-byte the same on every step and the provider's cache keeps working.
-FILTER_MIN = 1500           # shorter outputs are left alone
+# ---------------- command-aware output filters ----------------
+# Ideas from OmniRoute's "RTK" engine, rtk (github.com/rtk-ai/rtk), token-saver (github.com/ppgranger/token-saver)
+# and Tamp (github.com/sliday/tamp). Most of what a coding task sends is command output, and much of it is noise:
+# passing tests, download progress, "Requirement already satisfied", colour codes, a line repeated 500 times, the
+# same folder name in front of 300 file names, 40 stack frames inside installed libraries. For long outputs that
+# noise is dropped or written shorter (with a note saying so). Errors, warnings, failures, summaries and anything
+# unknown are kept, and error lines that a filter would have hidden are put back at the end (token-saver's
+# "critical-line recovery"). The result only depends on the output itself, so the same conversation stays
+# byte-for-byte the same on every step and the provider's cache keeps working.
+FILTER_MIN = 1500           # shorter outputs are left alone (secrets are hidden in every output, see _redact)
 _ANSI = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07]*\x07")
 _KEEP = re.compile(r"error|fail|warn|exception|traceback|panic|fatal|denied|not found|cannot|can't|unable|missing|"
                    r"conflict|vulnerab|deprecat.*removed|assert|expected|summary|passed|total|\d+ (tests?|passing|failing)", re.I)
@@ -620,6 +820,8 @@ _CMD_KINDS = [
                            r"apt(-get)? install|brew install|cargo (install|fetch)|go (get|mod download)|composer install|bundle install)\b")),
     ("build", re.compile(r"\b(npm run build|pnpm (run )?build|yarn build|vite build|webpack|tsc|next build|cargo (build|check|clippy)|"
                          r"mvn|gradlew?|make\b|cmake --build|go build|dotnet build|flutter build|docker (build|compose build))")),
+    ("git", re.compile(r"\bgit (clone|fetch|pull|push|submodule|lfs)\b")),
+    ("download", re.compile(r"(^|[;&|(]\s*)(curl|wget)\s")),
 ]
 _NOISE = {
     "test": re.compile(r"(\bPASSED\b|^\s*(✓|✔|√|ok\b)|^ok\s|^--- PASS|^=== RUN|^PASS\s|\.\.\. ok$|^\s*\S+::\S+ PASSED|"
@@ -634,7 +836,14 @@ _NOISE = {
                         r"Compiling \S+ v|Fresh \S+|> Task :\S+( UP-TO-DATE| NO-SOURCE| FROM-CACHE)?$|transforming|rendering chunks|"
                         r"computing gzip|\[\s*\d+%\] (Building|Linking)|#\d+ (\[|sha256|DONE|CACHED|extracting|resolve)|"
                         r"\S+\.(js|css|mjs|map)\s+[\d.]+ kB)", re.I),
+    "git": re.compile(r"^\s*(remote: )?(Enumerating|Counting|Compressing|Receiving|Resolving|Writing|Unpacking|Updating files|"
+                      r"Checking out files|Filtering content|Delta compression|Total \d+ \(delta)\b|^\s*remote:\s*$", re.I),
+    "download": re.compile(r"^\s*(% Total|Dload\s+Upload|\d+\s+[\d.]+[kMG]?\s+\d+\s+[\d.]+[kMG]?\s+\d+|"
+                           r"[\d.]+[KMG]? [ .]{5,}|\s*\d+K[ .]{5,}|Resolving \S+|Connecting to \S+|Length: |Saving to: |"
+                           r"HTTP request sent)", re.I),
 }
+_HID = {"test": "passing-test", "install": "download/progress", "build": "progress", "git": "transfer-progress",
+        "download": "download-progress"}
 
 
 def _command_kind(cmd):
@@ -645,16 +854,18 @@ def _command_kind(cmd):
 
 
 def _clean_lines(text):
-    """Colour codes, progress bars redrawn with \r, and runs of identical lines: safe for any output."""
+    """Colour codes, progress bars redrawn with \r, runs of blank lines and runs of identical lines: safe for any output."""
     text = _ANSI.sub("", text)
     if "\r" in text:
         text = "\n".join(ln.rsplit("\r", 1)[-1] if ln.rstrip("\r") else ln for ln in text.split("\n"))
     out, prev, n = [], None, 0
     for ln in text.split("\n") + [None]:
-        if ln == prev:
+        if ln == prev or (ln is not None and prev is not None and not ln.strip() and not prev.strip()):
             n += 1
             continue
-        if n > 2:
+        if prev is not None and not prev.strip():
+            pass                            # several blank lines in a row: one is enough
+        elif n > 2:
             out.append(f"[previous line repeated {n} more times]")
         elif n:
             out.extend([prev] * n)
@@ -664,11 +875,214 @@ def _clean_lines(text):
     return "\n".join(out)
 
 
-def _filter_output(cmd, text):
-    if len(text) < FILTER_MIN:
+# --- lists of paths (find, fd, git ls-files, rg --files, the Glob tool): one line per folder (rtk, token-saver) ---
+_PATH_CMDS = re.compile(r"(^|[;&|(]\s*)(find|fd|fdfind|locate|git ls-files|git ls-tree --name-only|rg --files|tree -fi)\b")
+_PATHLIKE = re.compile(r"^(?!.*:\d)(?!.*: )[^\t\n]*[/.][^\t\n]*$")
+
+
+def _group_paths(text):
+    lines = [ln for ln in text.split("\n") if ln.strip()]
+    paths = [ln for ln in lines if _PATHLIKE.match(ln)]
+    if len(paths) < 20 or len(paths) < 0.9 * len(lines) or any(", " in p for p in paths):
         return text
-    new = _clean_lines(text)
-    kind = _command_kind(cmd or "")
+    head = [ln for ln in lines if not _PATHLIKE.match(ln)]
+    groups = {}
+    for p in paths:
+        folder, _, name = p.rstrip("/").rpartition("/")
+        groups.setdefault(folder, []).append(name + ("/" if p.endswith("/") and p != "/" else ""))
+    if len(groups) > 0.6 * len(paths):
+        return text                         # almost one file per folder: nothing to gain
+    out = head + [f"{(folder or '.')}/ ({len(names)}): {', '.join(names)}" for folder, names in groups.items()]
+    out.append(f"[TokenQuest listed these {len(paths)} paths one line per folder to save tokens]")
+    return "\n".join(out)
+
+
+# --- search results (grep -rn, rg, git grep, the Grep tool): the file name once, then its lines (rtk, token-saver) ---
+_SEARCH_CMDS = re.compile(r"(^|[;&|(]\s*)(grep|egrep|rg|ag|ack|git grep)\b")
+# a file name has no spaces or colons and has a "/" or "." (so "2024-01-01 12:00:01 ERROR" is not a hit)
+_HIT_NUM = re.compile(r"^(?P<path>[^\s:]*[/.][^\s:]*):(?P<num>\d+):(?P<rest>.*)$")      # path:12:text
+_HIT_PLAIN = re.compile(r"^(?P<path>[^\s:]*[/.][^\s:]*):(?P<rest>.*)$")                 # path:text (no -n)
+_CONTEXT = re.compile(r"(\d+)-(.*)$")                                                  # path-12-text (grep -C)
+
+
+def _group_matches(text):
+    lines = text.split("\n")
+    parsed, paths = [], {}
+    for ln in lines:
+        m = _HIT_NUM.match(ln)
+        parsed.append((m.group("path"), m.group("num") + ":", m.group("rest")) if m else None)
+        if m:
+            paths[m.group("path")] = True
+    if paths and len(paths) <= 300:          # context lines, only for files already seen (a name may hold "-12-")
+        for i, ln in enumerate(lines):
+            if parsed[i] is None and ln.strip() != "--":
+                for p in paths:
+                    c = _CONTEXT.match(ln, len(p) + 1) if ln.startswith(p + "-") else None
+                    if c:
+                        parsed[i] = (p, c.group(1) + "-", c.group(2))
+                        break
+    if not paths:
+        for i, ln in enumerate(lines):
+            m = _HIT_PLAIN.match(ln)
+            if m:
+                parsed[i] = (m.group("path"), "", m.group("rest"))
+                paths[m.group("path")] = True
+    hits = [x for x in parsed if x]
+    others = [ln for x, ln in zip(parsed, lines) if not x and ln.strip() and ln.strip() != "--"]
+    if len(hits) < 15 or len(others) > 0.1 * len(hits) or len(paths) > 0.6 * len(hits):
+        return text                         # not a search result, or mostly one hit per file
+    out, current = [], None
+    for x, ln in zip(parsed, lines):
+        if not x:
+            if ln.strip() and ln.strip() != "--":
+                out.append(ln)
+            continue
+        if x[0] != current:
+            current = x[0]
+            out.append(f"{current}:")
+        out.append(f"  {x[1]} {x[2]}" if x[1] else f"  {x[2]}")
+    return "\n".join(out)
+
+
+# --- stack traces: frames inside installed libraries are folded, your own code is kept (token-saver) ---
+_PY_FRAME = re.compile(r'^\s*File "([^"]+)", line \d+')
+_PY_LIB = re.compile(r"/(site|dist)-packages/|/lib/python\d[\d.]*/|<frozen |/\.venv/|/venv/lib/")
+_JS_FRAME = re.compile(r"^\s+at .*(node_modules[\\/]|node:internal|\(internal/|<anonymous>\))")
+_JAVA_FRAME = re.compile(r"^\s+at (java|javax|jdk|sun|com\.sun|kotlin|kotlinx|org\.springframework|org\.apache|org\.junit|"
+                         r"org\.gradle|org\.hibernate|io\.netty|io\.micronaut|reactor|org\.eclipse|com\.fasterxml)\.")
+
+
+def _fold_traces(text):
+    lines = text.split("\n")
+    out, i, folded = [], 0, 0
+    while i < len(lines):
+        ln = lines[i]
+        m = _PY_FRAME.match(ln)
+        if m and _PY_LIB.search(m.group(1)):
+            frames, j = [], i
+            while j < len(lines):
+                fm = _PY_FRAME.match(lines[j])
+                if not (fm and _PY_LIB.search(fm.group(1))):
+                    break
+                k = j + 1
+                indent = len(lines[j]) - len(lines[j].lstrip())
+                while k < len(lines) and not _PY_FRAME.match(lines[k]) and lines[k].strip() and \
+                        len(lines[k]) - len(lines[k].lstrip()) > indent:
+                    k += 1
+                frames.append(lines[j:k])
+                j = k
+            if len(frames) >= 3:
+                out += frames[0] + [f"{' ' * (len(ln) - len(ln.lstrip()))}[... {len(frames) - 2} frames inside installed "
+                                    f"Python libraries hidden by TokenQuest ...]"] + frames[-1]
+                folded += len(frames) - 2
+            else:
+                out += [x for f in frames for x in f]
+            i = j
+            continue
+        for rx, what in ((_JS_FRAME, "Node.js"), (_JAVA_FRAME, "Java")):
+            if rx.match(ln):
+                j = i
+                while j < len(lines) and rx.match(lines[j]):
+                    j += 1
+                if j - i >= 3:
+                    out += [lines[i], f"{ln[:len(ln) - len(ln.lstrip())]}[... {j - i - 2} {what} library frames hidden "
+                                      f"by TokenQuest ...]", lines[j - 1]]
+                    folded += j - i - 2
+                else:
+                    out += lines[i:j]
+                i = j
+                break
+        else:
+            out.append(ln)
+            i += 1
+    return "\n".join(out) if folded else text
+
+
+# --- JSON printed by a command: one value per line instead of deep indentation (Tamp's "minify") ---
+def _compact_json(text):
+    s = text.strip()
+    if not s or s[0] not in "[{" or "\n" not in s:
+        return text
+    try:
+        obj = json.loads(s)
+    except ValueError:
+        return text
+    dump = lambda v: json.dumps(v, ensure_ascii=False, separators=(", ", ": "))
+    if isinstance(obj, list):
+        body = [dump(v) + ("," if i < len(obj) - 1 else "") for i, v in enumerate(obj)]
+        return "[\n" + "\n".join(body) + "\n]"
+    items = list(obj.items())
+    body = [f"{dump(k)}: {dump(v)}" + ("," if i < len(items) - 1 else "") for i, (k, v) in enumerate(items)]
+    return "{\n" + "\n".join(body) + "\n}"
+
+
+# --- secrets: never sent to a free provider (token-saver's env redaction, gitleaks-style key formats) ---
+# Free tiers may keep what you send them. Values that look like keys, tokens or passwords in command output
+# (`env`, `cat .env`, `grep -r API_KEY`, a connection string) are hidden before the request leaves this computer;
+# the start of the value stays, so the AI still sees what kind of key is set. Files themselves are not changed,
+# and the Read tool's file contents are never touched (the AI needs them exactly to edit files).
+_KEY_FORMATS = re.compile(
+    r"\b(sk-[A-Za-z0-9_\-]{20,}|AIza[0-9A-Za-z_\-]{30,}|gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{40,}|"
+    r"gsk_[A-Za-z0-9]{30,}|tvly-[A-Za-z0-9\-]{20,}|xox[baprs]-[A-Za-z0-9\-]{10,}|AKIA[0-9A-Z]{16}|glpat-[A-Za-z0-9_\-]{20,}|"
+    r"hf_[A-Za-z0-9]{30,}|npm_[A-Za-z0-9]{30,}|sk_live_[A-Za-z0-9]{20,}|rk_live_[A-Za-z0-9]{20,}|"
+    r"eyJ[A-Za-z0-9_\-]{10,}\.eyJ[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,})")
+_URL_PASSWORD = re.compile(r"\b([a-z][a-z0-9+.\-]*://[^/\s:@]+:)([^@\s/]{3,})(@)", re.I)
+_PRIVATE_KEY = re.compile(r"-----BEGIN ([A-Z ]*)PRIVATE KEY-----.*?-----END \1PRIVATE KEY-----", re.S)
+_SECRET_NAME = re.compile(r"(^|_)(API_?KEY|APIKEY|SECRET(_KEY)?|TOKEN|ACCESS_TOKEN|AUTH_TOKEN|REFRESH_TOKEN|PASSWORD|"
+                          r"PASSWD|PASS|PWD|PRIVATE_KEY|ACCESS_KEY|CLIENT_SECRET|CREDENTIALS?|SIGNING_KEY)($|_)", re.I)
+_ENV_LINE = re.compile(r"^(\s*(?:export |declare -x )?)([A-Za-z_][A-Za-z0-9_]*)(=)(.*)$")
+
+
+def _hidden(value, keep=4):
+    """A known key format keeps its first letters (sk-o…, AIza…: which kind of key); a password keeps none."""
+    v = value.strip("'\"")
+    return f"{v[:keep]}…[secret hidden by TokenQuest; the real value is unchanged]"
+
+
+def _redact(text):
+    if not text:
+        return text
+    new = _KEY_FORMATS.sub(lambda m: _hidden(m.group(1)), text)
+    new = _URL_PASSWORD.sub(lambda m: m.group(1) + "[password hidden by TokenQuest]" + m.group(3), new)
+    new = _PRIVATE_KEY.sub("[private key hidden by TokenQuest]", new)
+    lines = new.split("\n")
+    env = [_ENV_LINE.match(ln) for ln in lines]
+    listing = [ln for ln in lines if ln.strip() and not ln.lstrip().startswith("#")]
+    if listing and sum(1 for m in env if m) >= 0.6 * len(listing):          # looks like `env` or a .env file
+        for i, m in enumerate(env):
+            if not m or m.group(2).upper() in ("PWD", "OLDPWD") or not _SECRET_NAME.search(m.group(2)):
+                continue
+            val = m.group(4).strip()
+            if len(val.strip("'\"")) < 8 or "secret hidden by" in val or re.fullmatch(r"[\d.]+|true|false|yes|no|none|null", val, re.I):
+                continue
+            lines[i] = m.group(1) + m.group(2) + "=" + _hidden(val, 0)
+        new = "\n".join(lines)
+    return text if new == text else new
+
+
+# --- error lines a filter would have hidden are put back (token-saver's critical-line recovery) ---
+_CRITICAL = re.compile(r"^\s*(Traceback \(most recent call last\)|(\w+\.)*\w*(Error|Exception)(\[\w+\])?:|E {3}|FAILED\b|FAIL\b|"
+                       r"ERROR\b|error(\[E\d+\])?:|fatal:|panic:|npm (ERR!|error)|Segmentation fault)")
+
+
+def _recover_critical(original, new):
+    kept = set(ln.strip() for ln in new.split("\n"))
+    lost = [ln for ln in original.split("\n") if _CRITICAL.match(ln) and ln.strip() not in kept]
+    if not lost:
+        return new
+    return new + "\n[TokenQuest kept these error lines from the hidden part:]\n" + "\n".join(lost[:10])
+
+
+def _filter_output(cmd, text, tool="Bash"):
+    base = _redact(text)
+    if len(base) < FILTER_MIN:
+        return base
+    cmd = cmd or ""
+    new = _clean_lines(base)
+    if tool in ("Glob", "Grep") or _SEARCH_CMDS.search(cmd) or _PATH_CMDS.search(cmd):
+        new = _group_matches(new)
+        new = _group_paths(new)
+    kind = _command_kind(cmd) if tool == "Bash" else None
     if kind:
         lines, kept, dropped = new.split("\n"), [], 0
         tail_from = max(0, len(lines) - 15)        # the end of a run is its summary: always kept
@@ -678,10 +1092,16 @@ def _filter_output(cmd, text):
                 continue
             kept.append(ln)
         if dropped:
-            what = {"test": "passing-test", "install": "download/progress", "build": "progress"}[kind]
-            kept.append(f"[Claude Free hid {dropped} {what} lines of this output to save tokens; errors, warnings and the summary are all above]")
+            kept.append(f"[Claude Free hid {dropped} {_HID[kind]} lines of this output to save tokens; errors, warnings and the summary are all above]")
             new = "\n".join(kept)
-    return new if len(new) < len(text) * 0.9 else text     # not worth it: keep the original exactly
+    if tool == "Bash":
+        new = _fold_traces(new)
+        new = _compact_json(new)
+    if new != base:
+        new = _recover_critical(base, new)
+    if len(new) < len(base) * 0.9:
+        return new
+    return base     # not worth it: keep the original exactly (with secrets hidden)
 
 
 def _tool_calls(messages):
@@ -704,6 +1124,9 @@ def _set_result_text(block, new):
             texts[0]["text"] = new
 
 
+FILTERED_TOOLS = ("Bash", "Grep", "Glob")
+
+
 def _filter_outputs(messages):
     calls = _tool_calls(messages)
     for m in messages:
@@ -712,14 +1135,14 @@ def _filter_outputs(messages):
         for b in m["content"]:
             if isinstance(b, dict) and b.get("type") == "tool_result":
                 name, inp = calls.get(b.get("tool_use_id"), ("", {}))
-                if name != "Bash":
+                if name not in FILTERED_TOOLS:
                     continue
                 c = b.get("content")
                 if isinstance(c, list) and sum(1 for x in c if isinstance(x, dict) and x.get("type") == "text") != 1:
                     continue
                 text = _result_text(c)
-                new = _filter_output(inp.get("command", ""), text)
-                if new is not text:
+                new = _filter_output(inp.get("command", ""), text, name)
+                if new != text:
                     _set_result_text(b, new)
 
 
@@ -986,8 +1409,301 @@ def _hide_spaced_cwd(data):
                 part["text"] = fix(part["text"])
 
 
+# ---------------- old pictures pasted into the chat ----------------
+# A picture pasted into the chat sent EVERY later step of that conversation to the few models that can see
+# (weaker coders), and was sent again on every step (~1,600 tokens each time). Once the person has typed
+# IMAGE_TURNS more messages, the picture has done its job: it becomes a short note with the text found in it
+# (OCR, PDFs: their text), so the strongest coding models take over again. The note is the same on every
+# step, so the provider's cache keeps working. Off: CLAUDE_FREE_KEEP_IMAGES=1 in the proxy environment.
+KEEP_IMAGES = os.environ.get("CLAUDE_FREE_KEEP_IMAGES", "0") == "1"
+IMAGE_TURNS = 2
+PASTED_TEXT_MAX = 4000
+_pasted_text = {}         # sha1 of the picture -> text found in it ("" if none)
+_MEDIA_TYPES = ("image", "document", "image_url")
+
+
+def _typed_turns(messages):
+    """Indexes of the messages the person typed (a user message without tool results)."""
+    out = []
+    for i, m in enumerate(messages):
+        if not isinstance(m, dict) or m.get("role") != "user":
+            continue
+        c = m.get("content")
+        if isinstance(c, str) or (isinstance(c, list) and not any(isinstance(p, dict) and p.get("type") == "tool_result" for p in c)):
+            out.append(i)
+    return out
+
+
+def _old_pasted_media(messages):
+    """(message, index, part) of pictures/PDFs in typed messages that IMAGE_TURNS newer typed messages follow."""
+    if KEEP_IMAGES or not isinstance(messages, list):
+        return []
+    typed = _typed_turns(messages)
+    found = []
+    for i in typed[:-IMAGE_TURNS] if len(typed) > IMAGE_TURNS else []:
+        c = messages[i].get("content")
+        for j, part in enumerate(c if isinstance(c, list) else []):
+            if isinstance(part, dict) and part.get("type") in _MEDIA_TYPES:
+                found.append((messages[i], j, part))
+    return found
+
+
+def _pasted_media_text(part):
+    """Text in a pasted picture (OCR) or PDF, cached by the file's contents; "" when there is none."""
+    src = part.get("source") if isinstance(part.get("source"), dict) else {}
+    data = src.get("data") if isinstance(src.get("data"), str) else ""
+    if not data:
+        return ""
+    key = hashlib.sha1(data.encode("ascii", "replace")).hexdigest()
+    if key in _pasted_text:
+        return _pasted_text[key]
+    text = ""
+    is_pdf = part.get("type") == "document" or "pdf" in str(src.get("media_type", ""))
+    prog = _tool("pdftotext" if is_pdf else "tesseract")
+    if prog and len(data) < 40_000_000:
+        path = None
+        try:
+            fd, path = tempfile.mkstemp(suffix=".pdf" if is_pdf else ".png", prefix="tq-pasted-")
+            with os.fdopen(fd, "wb") as f:
+                f.write(base64.b64decode(data, validate=False))
+            args = [prog, "-layout", path, "-"] if is_pdf else [prog, path, "-", "--psm", "3"]
+            out = subprocess.run(args, capture_output=True, timeout=60).stdout.decode("utf-8", "replace")
+            out = re.sub(r"\n{3,}", "\n\n", out).strip()
+            words = re.findall(r"[^\W\d_]{3,}", out)
+            if is_pdf or (len(words) >= 3 and sum(map(len, words)) >= 0.4 * len(re.sub(r"\s+", "", out))):
+                text = out
+        except Exception:
+            text = ""
+        finally:
+            if path:
+                try:
+                    os.unlink(path)
+                except OSError:
+                    pass
+    if len(text) > PASTED_TEXT_MAX:
+        text = text[:PASTED_TEXT_MAX] + f"\n[... {len(text) - PASTED_TEXT_MAX:,} more characters not shown ...]"
+    if len(_pasted_text) > 300:
+        _pasted_text.clear()
+    _pasted_text[key] = text
+    return text
+
+
+async def _retire_old_pastes(messages):
+    for msg, j, part in _old_pasted_media(messages):
+        what = "PDF" if part.get("type") == "document" else "picture"
+        text = await asyncio.to_thread(_pasted_media_text, part)
+        found = (f" Text found in it:\n{text}\n[end of the {what}'s text]" if text else " No text was found in it.")
+        msg["content"][j] = {"type": "text", "text":
+            f"[A {what} the person pasted here was removed by TokenQuest to save tokens; you already looked at it.{found}"
+            f" If you need to see it again, ask the person to paste it again.]"}
+
+
+# ---------------- your own rules: a policy file ----------------
+# Like claude-code-router's custom router: a small Python file can look at every request and change it.
+# TokenQuest loads ~/.claude-free/policy.py (CLAUDE_FREE_POLICY; TokenQuest: Codex Edition sets CODEX_POLICY)
+# if it exists; see config/policy.example.py. It is read again when it changes, and any error in it is
+# written to policy.log and ignored, so it can never break the translator.
+_POLICY_CACHE = {"path": None, "mtime": None, "mod": None}
+
+
+def _policy_log(*parts):
+    try:
+        fd = os.open(os.path.join(STATE_DIR, "policy.log"), os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+        with os.fdopen(fd, "a") as f:
+            f.write(time.strftime("%Y-%m-%d %H:%M:%S ") + " ".join(str(x) for x in parts)[:2000] + "\n")
+    except OSError:
+        pass
+
+
+def _policy():
+    path = os.environ.get("CLAUDE_FREE_POLICY") or os.environ.get("CODEX_POLICY")
+    if not path or not os.path.exists(path):
+        return None
+    try:
+        mt = os.path.getmtime(path)
+    except OSError:
+        return None
+    if _POLICY_CACHE["path"] == path and _POLICY_CACHE["mtime"] == mt:   # read again when the file changes
+        return _POLICY_CACHE["mod"]
+    mod = None
+    try:
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("tokenquest_policy", path)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        _policy_log("policy loaded from", path)
+    except Exception as e:
+        _policy_log("policy LOAD ERROR (ignored):", repr(e))
+        mod = None
+    _POLICY_CACHE.update(path=path, mtime=mt, mod=mod)
+    return mod
+
+
+class _PolicyDeny(Exception):
+    status_code = 403
+
+
+def _add_system_text(data, text, at="end", call_type=""):
+    """Add instructions where this kind of request keeps them: Claude Code's "system", the Responses API's
+    "instructions" (Codex), or a system message (chat requests)."""
+    sysv = data.get("system")
+    if sysv is None and "anthropic" in str(call_type):
+        data["system"] = text
+        return
+    if sysv is None and ("instructions" in data or "input" in data):
+        old = data.get("instructions") or ""
+        data["instructions"] = (text + "\n\n" + old if at == "start" else old + "\n\n" + text).strip()
+        return
+    if isinstance(sysv, str):
+        data["system"] = (text + "\n\n" + sysv) if at == "start" else (sysv + "\n\n" + text)
+        return
+    if isinstance(sysv, list):
+        blk = {"type": "text", "text": text}
+        sysv.insert(0, blk) if at == "start" else sysv.append(blk)
+        return
+    msgs = data.get("messages")
+    if isinstance(msgs, list):
+        for m in msgs:
+            if isinstance(m, dict) and m.get("role") == "system":
+                c = m.get("content")
+                if isinstance(c, str):
+                    m["content"] = (text + "\n\n" + c) if at == "start" else (c + "\n\n" + text)
+                    return
+                if isinstance(c, list):
+                    blk = {"type": "text", "text": text}
+                    c.insert(0, blk) if at == "start" else c.append(blk)
+                    return
+        msgs.insert(0, {"role": "system", "content": text})
+        return
+    data["system"] = text
+
+
+def _map_text(data, fn):
+    sysv = data.get("system")
+    if isinstance(sysv, str):
+        data["system"] = fn(sysv)
+    for part in (sysv if isinstance(sysv, list) else []):
+        if isinstance(part, dict) and isinstance(part.get("text"), str):
+            part["text"] = fn(part["text"])
+    for m in (data.get("messages") or []):
+        if not isinstance(m, dict):
+            continue
+        c = m.get("content")
+        if isinstance(c, str):
+            m["content"] = fn(c)
+        for part in (c if isinstance(c, list) else []):
+            if isinstance(part, dict) and part.get("type") == "text" and isinstance(part.get("text"), str):
+                part["text"] = fn(part["text"])
+
+
+class _PolicyCtx:
+    """What a policy's before_request(ctx) sees and can change."""
+    def __init__(self, data, requested, job, call_type=""):
+        self.data = data
+        self.call_type = str(call_type or "")
+        self.requested_model = requested
+        self.model = data.get("model")
+        self.job = job or ""
+        self.offline = str(data.get("model", "")).startswith("local-")
+        self._denied = None
+
+    @property
+    def system(self):
+        try:
+            return _system_text(self.data)
+        except Exception:
+            return ""
+
+    @property
+    def messages(self):
+        return self.data.get("messages")
+
+    def set_model(self, name):
+        self.data["model"] = name
+        self.model = name
+        self.offline = str(name).startswith("local-")
+
+    def add_context(self, text, at="end"):
+        if text:
+            _add_system_text(self.data, str(text), "start" if at == "start" else "end", self.call_type)
+
+    def set_param(self, key, value):
+        self.data[key] = value
+
+    def get_param(self, key, default=None):
+        return self.data.get(key, default)
+
+    def replace_text(self, fn):
+        _map_text(self.data, fn)
+
+    def deny(self, reason="denied by policy"):
+        self._denied = str(reason)
+
+    def log(self, *parts):
+        _policy_log(*parts)
+
+
+class _PolicyRespCtx:
+    """What a policy's after_response(ctx) sees: ok, model, job, text, usage."""
+    def __init__(self, kwargs, response_obj, ok):
+        kwargs = kwargs or {}
+        slo = kwargs.get("standard_logging_object") or {}
+        self.ok = ok
+        self.model = slo.get("model_group") or kwargs.get("model")
+        self.usage = {}
+        self.text = ""
+        self.job = _JOB_BY_CALL.get(kwargs.get("litellm_call_id") or "")
+        try:
+            u = getattr(response_obj, "usage", None)
+            if u is None and isinstance(response_obj, dict):
+                u = response_obj.get("usage")
+            if u is not None:
+                self.usage = u if isinstance(u, dict) else (u.model_dump() if hasattr(u, "model_dump") else dict(u))
+        except Exception:
+            pass
+        try:
+            ch = getattr(response_obj, "choices", None) or (response_obj.get("choices") if isinstance(response_obj, dict) else None)
+            msg = ch[0].get("message") if isinstance(ch[0], dict) else getattr(ch[0], "message", None)
+            cont = msg.get("content") if isinstance(msg, dict) else getattr(msg, "content", None)
+            if isinstance(cont, str):
+                self.text = cont
+        except Exception:
+            pass
+
+    def log(self, *parts):
+        _policy_log(*parts)
+
+
+def _run_policy_before(data, requested, job, call_type=""):
+    mod = _policy()
+    if not mod or not hasattr(mod, "before_request"):
+        return
+    ctx = _PolicyCtx(data, requested, job, call_type)
+    try:
+        mod.before_request(ctx)
+    except Exception as e:
+        _policy_log("before_request error (ignored):", repr(e))
+    if ctx._denied:
+        raise _PolicyDeny(f"Blocked by your TokenQuest policy: {ctx._denied}")
+
+
+def _run_policy_after(kwargs, response_obj, ok):
+    mod = _policy()
+    if not mod or not hasattr(mod, "after_response"):
+        return
+    try:
+        mod.after_response(_PolicyRespCtx(kwargs, response_obj, ok))
+    except Exception as e:
+        _policy_log("after_response error (ignored):", repr(e))
+
+
+AUTO_MODELS = ("auto", "auto-fast", "auto-agent")
+
+
 class UsageLogger(CustomLogger):
     async def async_pre_call_hook(self, user_api_key_dict, cache, data, call_type):
+        requested = data.get("model")
+        job = tokens = None
         try:
             for k in ("system", "messages", "tools"):
                 if k in data:
@@ -995,18 +1711,20 @@ class UsageLogger(CustomLogger):
             _strip_private(data.get("messages"))
             if not _is_safety_check(data):
                 await _text_instead_of_pictures(data.get("messages"))
-            if data.get("model") in ("auto", "auto-fast", "auto-agent"):
+            if requested in AUTO_MODELS:
                 msgs = data.get("messages")
                 if isinstance(msgs, list):
                     _filter_outputs(msgs)
                     _trim_history(msgs)       # every token counts against the free quota
                     _dedupe_outputs(msgs)
                     _add_fix_hints(msgs)
-            if data.get("model") in ("auto", "auto-fast", "auto-agent"):
-                job = _job(data)
+                    await _retire_old_pastes(msgs)
+                tokens = _estimate_tokens(data)
+                job = _job(data, tokens)
                 task = _task_key(data)
                 _learn_from_last_step(task, data.get("messages"))
-                data["model"] = _choose(data, job, task)
+                data["model"] = _choose(data, job, task, tokens)
+                _set_fallbacks(data, job, tokens)
                 _remember_job(data.get("litellm_call_id"), job, task)
             if str(data.get("model", "")).startswith("local-"):
                 # Offline models on this CPU: hidden thinking takes minutes, so switch it off.
@@ -1015,13 +1733,47 @@ class UsageLogger(CustomLogger):
                 _hide_spaced_cwd(data)
         except Exception:
             pass
+        chosen = data.get("model")
+        _run_policy_before(data, requested, job, call_type)   # your policy file, if any (may block the request)
+        if data.get("model") != chosen and requested in AUTO_MODELS:
+            try:
+                _set_fallbacks(data, job, tokens)        # the policy picked another model: its own fallbacks
+            except Exception:
+                data.pop("fallbacks", None)
         return data
+
+    async def async_pre_call_deployment_hook(self, kwargs, call_type):
+        try:
+            _note_attempt(kwargs)        # counts fallback attempts that LiteLLM doesn't report itself
+        except Exception:
+            pass
+        return None
+
+    async def async_post_call_failure_hook(self, request_data, original_exception, user_api_key_dict, traceback_str=None):
+        try:
+            _request_failed((request_data or {}).get("litellm_call_id"), original_exception)
+        except Exception:
+            pass
+        return None
 
     async def async_log_success_event(self, kwargs, response_obj, start_time, end_time):
         _write(kwargs, True, response_obj, _seconds(start_time, end_time))
+        _run_policy_after(kwargs, response_obj, True)
 
     async def async_log_failure_event(self, kwargs, response_obj, start_time, end_time):
         _write(kwargs, False)
+        _run_policy_after(kwargs, response_obj, False)
+
+
+def _set_fallbacks(data, job, tokens):
+    """The request's own fallback list (see _fallbacks); a model auto doesn't know keeps config.yaml's lists."""
+    model = data.get("model")
+    if job and model in STRENGTHS:
+        fb = _fallbacks(job, model, tokens or 0)
+        if fb:
+            data["fallbacks"] = [{model: fb}]
+            return
+    data.pop("fallbacks", None)
 
 
 def _seconds(start, end):

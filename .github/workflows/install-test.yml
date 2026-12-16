@@ -37,6 +37,9 @@ jobs:
           curl -sf -H "Authorization: Bearer $(cat ~/.claude-free/proxy-key)" http://127.0.0.1:4000/v1/models | head -c 300; echo
           ~/.local/bin/claude-free-service status | grep -x running
 
+      - name: Unit tests, and the real translator against a fake provider (no keys, no internet)
+        run: ~/.local/share/claude-free-proxy/venv/bin/python -m unittest discover -s tests -v
+
       - name: Commands exist in a new shell
         run: |
           bash -ic 'type claude-free claude-local claude-free-models' | grep -c function
