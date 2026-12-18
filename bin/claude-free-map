@@ -30,10 +30,54 @@ CODE_EXT = {".py", ".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs", ".vue", ".svelt
             ".rs", ".java", ".kt", ".swift", ".rb", ".php", ".c", ".h", ".cpp", ".hpp", ".cs", ".sh", ".sql", ".md",
             ".json", ".yaml", ".yml", ".toml", ".dart", ".lua"}
 MAX_ENTRIES = 160
+KEY_CODE_CHARS = 6000
+KEY_CODE_SECONDS = 2.5
+BUDGET_PRESETS = {"small": 3000, "medium": 6000, "large": 12000}
 POINTER_START, POINTER_END = "<!-- claude-free-map:start -->", "<!-- claude-free-map:end -->"
 POINTER = (f"{POINTER_START}\n## Project map\nA compact map of this project (folders, key files, the most-used code with line numbers) is in "
            f"`.claude/PROJECT_MAP.md`. Read it before exploring files one by one. Refresh it with `claude-free-map`.\n"
            f"{POINTER_END}\n")
+
+
+def _parse_budget(args, env):
+    """Return (chars_budget, seconds) from flags/env; None = keep defaults (byte-identical)."""
+    # --budget small|medium|large
+    if "--budget" in args:
+        i = args.index("--budget")
+        if i + 1 < len(args):
+            val = args[i + 1].lower()
+            if val in BUDGET_PRESETS:
+                return BUDGET_PRESETS[val], KEY_CODE_SECONDS
+    # --tokens N
+    if "--tokens" in args:
+        i = args.index("--tokens")
+        if i + 1 < len(args):
+            try:
+                tok = int(args[i + 1])
+                if tok > 0:
+                    return tok * 4, KEY_CODE_SECONDS
+            except ValueError:
+                pass
+    # --seconds N
+    sec = KEY_CODE_SECONDS
+    if "--seconds" in args:
+        i = args.index("--seconds")
+        if i + 1 < len(args):
+            try:
+                v = float(args[i + 1])
+                if v > 0:
+                    sec = v
+            except ValueError:
+                pass
+    # CLAUDE_FREE_MAP_TOKENS env
+    if "CLAUDE_FREE_MAP_TOKENS" in env:
+        try:
+            tok = int(env["CLAUDE_FREE_MAP_TOKENS"])
+            if tok > 0:
+                return tok * 4, sec
+        except ValueError:
+            pass
+    return None, sec
 
 
 def lines_in(path):
@@ -381,8 +425,8 @@ def key_code(root, seconds=2.5, budget=KEY_CODE_CHARS):
 MAPS_DIR = os.path.expanduser("~/.claude-free/maps")
 
 
-def build(root, seconds=2.5):
-    code = key_code(root, seconds)
+def build(root, budget_chars=KEY_CODE_CHARS, seconds=KEY_CODE_SECONDS):
+    code = key_code(root, seconds, budget=budget_chars)
     key = (["## Key code (the most-used functions and classes; line numbers as of " + time.strftime("%Y-%m-%d") +
             ", search for the name if it moved)", "```", *code, "```", ""] if code else [])
     return ["# Project map", f"Made by `claude-free-map` (no AI). Folder: `{os.path.basename(root)}`", "",
@@ -425,8 +469,11 @@ def session_hook():
         path = os.path.join(MAPS_DIR, f"{name}-{hashlib.sha1(root.encode()).hexdigest()[:8]}.md")
         if not os.path.exists(path) or time.time() - os.path.getmtime(path) > 86400:
             os.makedirs(MAPS_DIR, exist_ok=True)
+            budget_chars, seconds = _parse_budget([], os.environ)
+            if budget_chars is None:
+                budget_chars, seconds = KEY_CODE_CHARS, KEY_CODE_SECONDS
             with open(path, "w") as f:
-                f.write("\n".join(build(root)))
+                f.write("\n".join(build(root, budget_chars, seconds)))
         n = sum(1 for l in open(path) if "lines)" in l)
         note = (f"A map of this project (stack, the most-used functions and classes with line numbers, {n} files "
                 f"with sizes) is in {path}. Read it before exploring files one by one.")
@@ -435,6 +482,14 @@ def session_hook():
 
 
 def main():
+    if "--help" in sys.argv[1:]:
+        print("Usage: claude-free-map [flags]   (run from the project folder)")
+        print("  --session             session-start hook (reads a project path on stdin, maps+reports it)")
+        print("  --budget small|medium|large   size cap for the key-code section")
+        print("  --tokens N            cap the key-code section at ~N tokens (N*4 chars)")
+        print("  --seconds N           scan time budget for key-code extraction (default 2.5)")
+        print("  env CLAUDE_FREE_MAP_TOKENS=N also caps the key-code section")
+        return
     if "--session" in sys.argv[1:]:
         try:
             session_hook()
@@ -444,8 +499,11 @@ def main():
     root = os.getcwd()
     if root == os.path.expanduser("~"):
         sys.exit("Run this inside a project folder, not your home folder.")
+    budget_chars, seconds = _parse_budget(sys.argv[1:], os.environ)
+    if budget_chars is None:
+        budget_chars, seconds = KEY_CODE_CHARS, 15.0
     os.makedirs(os.path.join(root, ".claude"), exist_ok=True)
-    body = build(root, seconds=15)
+    body = build(root, budget_chars, seconds)
     with open(os.path.join(root, ".claude", "PROJECT_MAP.md"), "w") as f:
         f.write("\n".join(body))
     md = os.path.join(root, "CLAUDE.md")

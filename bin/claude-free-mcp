@@ -1,0 +1,218 @@
+#!/usr/bin/env python3
+"""
+TokenQuest MCP server — exposes quota, usage and routing state to any MCP client.
+
+Tools:
+  - quota_status        : per-provider remaining requests/tokens, cooldown state
+  - usage_today         : today's request/token totals by provider
+  - models              : all configured models with capabilities and fallback chains
+  - route_preview(model, job, tokens) : which provider auto/auto-fast/auto-agent/auto-plan would pick
+
+Read-only; no network; imports usage_logger (already guarded for litellm absence).
+"""
+
+import json
+import os
+import sys
+from datetime import datetime, date
+from pathlib import Path
+
+# Ensure we can import usage_logger from the proxy dir
+PROXY_DIR = Path(__file__).resolve().parent.parent / "proxy"
+if str(PROXY_DIR) not in sys.path:
+    sys.path.insert(0, str(PROXY_DIR))
+
+try:
+    import usage_logger as ul
+except Exception as e:
+    print(json.dumps({"jsonrpc": "2.0", "error": {"code": -32603, "message": f"import usage_logger: {e}"}, "id": None}))
+    sys.exit(1)
+
+
+# ---- MCP protocol helpers ----
+
+def _send(obj):
+    sys.stdout.write(json.dumps(obj, separators=(",", ":")) + "\n")
+    sys.stdout.flush()
+
+
+def _error(id_, code, msg):
+    _send({"jsonrpc": "2.0", "error": {"code": code, "message": msg}, "id": id_})
+
+
+def _result(id_, data):
+    _send({"jsonrpc": "2.0", "result": data, "id": id_})
+
+
+# ---- Tool implementations ----
+
+TOOLS = [
+    {
+        "name": "quota_status",
+        "description": "Current quota/cooldown state for each free provider (requests left today, tokens used, skip-until).",
+        "inputSchema": {"type": "object", "properties": {}},
+    },
+    {
+        "name": "usage_today",
+        "description": "Today's aggregate usage: requests, tokens in/out, per-provider breakdown.",
+        "inputSchema": {"type": "object", "properties": {}},
+    },
+    {
+        "name": "models",
+        "description": "All configured models with their capabilities (code, vision, speed, prose, supply, context) and fallback chains.",
+        "inputSchema": {"type": "object", "properties": {}},
+    },
+    {
+        "name": "route_preview",
+        "description": "Which provider would be chosen for a given alias and job (auto, auto-fast, auto-agent, auto-plan).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "model": {"type": "string", "enum": ["auto", "auto-fast", "auto-agent", "auto-plan"], "default": "auto"},
+                "job": {"type": "string", "enum": ["main", "fast", "agent", "explore", "plan", "fix", "long", "write", "check"], "default": "main"},
+                "tokens": {"type": "integer", "minimum": 1, "maximum": 1000000, "default": 1000},
+            },
+            "required": [],
+        },
+    },
+]
+
+
+def _load_usage_log():
+    log_path = Path(ul.LOG_PATH)
+    if not log_path.exists():
+        return []
+    out = []
+    for line in log_path.read_text().splitlines():
+        try:
+            out.append(json.loads(line))
+        except Exception:
+            pass
+    return out
+
+
+def _quota_status():
+    today = date.today().isoformat()
+    data = _load_usage_log()
+    per = {}
+    for e in data:
+        if e.get("date") != today:
+            continue
+        p = e.get("provider")
+        if not p:
+            continue
+        per.setdefault(p, {"reqs": 0, "in": 0, "out": 0, "errors": 0})
+        per[p]["reqs"] += 1
+        per[p]["in"] += e.get("in", 0)
+        per[p]["out"] += e.get("out", 0)
+        if e.get("err"):
+            per[p]["errors"] += 1
+    # cooldown state from usage_logger._cooldowns (private, but safe to read)
+    cd = {}
+    now = datetime.now().timestamp()
+    for prov, until in getattr(ul, "_cooldowns", {}).items():
+        if until > now:
+            cd[prov] = int(until - now)
+    return {"date": today, "per_provider": per, "cooldowns_seconds": cd}
+
+
+def _usage_today():
+    today = date.today().isoformat()
+    data = _load_usage_log()
+    total = {"reqs": 0, "in": 0, "out": 0, "cached": 0, "errors": 0}
+    per = {}
+    for e in data:
+        if e.get("date") != today:
+            continue
+        total["reqs"] += 1
+        total["in"] += e.get("in", 0)
+        total["out"] += e.get("out", 0)
+        total["cached"] += e.get("cached", 0)
+        if e.get("err"):
+            total["errors"] += 1
+        p = e.get("provider")
+        if not p:
+            continue
+        per.setdefault(p, {"reqs": 0, "in": 0, "out": 0})
+        per[p]["reqs"] += 1
+        per[p]["in"] += e.get("in", 0)
+        per[p]["out"] += e.get("out", 0)
+    return {"date": today, "totals": total, "per_provider": per}
+
+
+def _models():
+    # Return STRENGTHS plus fallback chains from config.yaml
+    import yaml
+    cfg = yaml.safe_load(open(PROXY_DIR / "config.yaml"))
+    fb = {}
+    for rule in cfg.get("router_settings", {}).get("fallbacks", []):
+        fb.update(rule)
+    out = []
+    for name, s in ul.STRENGTHS.items():
+        d = dict(name=name, **s)
+        if name in fb:
+            d["fallbacks"] = fb[name]
+        out.append(d)
+    return {"models": out}
+
+
+def _route_preview(args):
+    model = args.get("model", "auto")
+    job = args.get("job", "main")
+    tokens = args.get("tokens", 1000)
+    if model not in ul.AUTO_MODELS:
+        return {"error": f"unknown alias {model}"}
+    # Simulate a request to the router
+    data = {"model": model, "messages": [{"role": "user", "content": "x" * tokens}]}
+    # Force the job
+    chosen = ul._choose(data, job, None, tokens)
+    return {"model": model, "job": job, "chosen": chosen, "strengths": ul.STRENGTHS.get(chosen, {})}
+
+
+# ---- MCP loop ----
+
+def main():
+    # Initialize
+    id_ = None
+    for line in sys.stdin:
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            msg = json.loads(line)
+        except Exception:
+            _error(None, -32700, "parse error")
+            continue
+        id_ = msg.get("id")
+        method = msg.get("method")
+        params = msg.get("params", {})
+
+        if method == "initialize":
+            _result(id_, {
+                "protocolVersion": "2024-11-05",
+                "capabilities": {"tools": {}},
+                "serverInfo": {"name": "claude-free-mcp", "version": "0.1.0"},
+            })
+        elif method == "tools/list":
+            _result(id_, {"tools": TOOLS})
+        elif method == "tools/call":
+            name = params.get("name")
+            args = params.get("arguments", {})
+            if name == "quota_status":
+                _result(id_, _quota_status())
+            elif name == "usage_today":
+                _result(id_, _usage_today())
+            elif name == "models":
+                _result(id_, _models())
+            elif name == "route_preview":
+                _result(id_, _route_preview(args))
+            else:
+                _error(id_, -32601, f"unknown tool: {name}")
+        elif method == "notifications/initialized":
+            pass
+        else:
+            _error(id_, -32601, f"method not found: {method}")
+
+
+if __name__ == "__main__":
+    main()

@@ -208,21 +208,21 @@ def _request_failed(call_id, exc=None):
 #          Kilo, OpenRouter: best for jobs that send a lot and get a short answer, like safety checks)
 #   jobs   jobs it may do at all (Groq only takes small requests; Kilo's mix and OpenRouter's are last resorts)
 STRENGTHS = {
-    "munito-deepseek":    dict(code=5, see=0, speed=4, prose=4, supply=3, ctx=256,  limit="tokens", jobs="main fix long write"),
-    "munito-glm":         dict(code=4, see=0, speed=4, prose=4, supply=3, ctx=200,  limit="tokens", jobs="main fix long write fast check agent explore"),
-    "munito-deepseek-v4": dict(code=4, see=0, speed=4, prose=4, supply=3, ctx=256,  limit="tokens", jobs="main fix long write check agent explore"),
+    "munito-deepseek":    dict(code=5, see=0, speed=4, prose=4, supply=3, ctx=256,  limit="tokens", jobs="main fix long write plan"),
+    "munito-glm":         dict(code=4, see=0, speed=4, prose=4, supply=3, ctx=200,  limit="tokens", jobs="main fix long write fast check agent explore plan"),
+    "munito-deepseek-v4": dict(code=4, see=0, speed=4, prose=4, supply=3, ctx=256,  limit="tokens", jobs="main fix long write check agent explore plan"),
     "munito-qwen":        dict(code=3, see=4, speed=3, prose=3, supply=3, ctx=128,  limit="tokens", jobs="vision"),
-    "gemini-lite":        dict(code=3, see=0, speed=5, prose=4, supply=3, ctx=1000, limit="requests", jobs="main fix long write fast check agent explore"),
+    "gemini-lite":        dict(code=3, see=0, speed=5, prose=4, supply=3, ctx=1000, limit="requests", jobs="main fix long write fast check agent explore plan"),
     "vision-gemini":      dict(code=3, see=5, speed=5, prose=4, supply=3, ctx=1000, limit="requests", jobs="vision"),
     "gemma":              dict(code=2, see=3, speed=3, prose=3, supply=2, ctx=128,  limit="requests", jobs="vision"),
-    "glm-flash":          dict(code=3, see=0, speed=3, prose=3, supply=2, ctx=200,  limit="none", jobs="main fix long write check agent explore"),
+    "glm-flash":          dict(code=3, see=0, speed=3, prose=3, supply=2, ctx=200,  limit="none", jobs="main fix long write check agent explore plan"),
     "glm-flash-quick":    dict(code=2, see=0, speed=4, prose=3, supply=2, ctx=200,  limit="none", jobs="fast"),
-    "nova-lite":          dict(code=3, see=0, speed=5, prose=3, supply=2, ctx=1000, limit="requests", jobs="main fix long write fast check agent explore"),
+    "nova-lite":          dict(code=3, see=0, speed=5, prose=3, supply=2, ctx=1000, limit="requests", jobs="main fix long write fast check agent explore plan"),
     "nova-pro":           dict(code=2, see=4, speed=3, prose=3, supply=1, ctx=300,  limit="requests", jobs="vision"),
-    "nemotron-ultra":     dict(code=5, see=0, speed=2, prose=4, supply=1, ctx=1000, limit="requests", jobs="main fix agent"),
-    "kilo-nemotron":      dict(code=5, see=0, speed=2, prose=4, supply=2, ctx=1000, limit="requests", jobs="main fix agent"),
-    "kilo-muse":          dict(code=3, see=3, speed=4, prose=3, supply=2, ctx=1000, limit="requests", jobs="main long vision check agent explore"),
-    "cf-oss-120b":        dict(code=3, see=0, speed=3, prose=3, supply=1, ctx=128,  limit="tokens", jobs="main check agent"),
+    "nemotron-ultra":     dict(code=5, see=0, speed=2, prose=4, supply=1, ctx=1000, limit="requests", jobs="main fix agent plan"),
+    "kilo-nemotron":      dict(code=5, see=0, speed=2, prose=4, supply=2, ctx=1000, limit="requests", jobs="main fix agent plan"),
+    "kilo-muse":          dict(code=3, see=3, speed=4, prose=3, supply=2, ctx=1000, limit="requests", jobs="main long vision check agent explore plan"),
+    "cf-oss-120b":        dict(code=3, see=0, speed=3, prose=3, supply=1, ctx=128,  limit="tokens", jobs="main check agent plan"),
     "nemotron-fast":      dict(code=2, see=0, speed=5, prose=2, supply=1, ctx=1000, limit="requests", jobs="main"),
     "groq-oss-20b":       dict(code=2, see=0, speed=5, prose=2, supply=1, ctx=8,    limit="requests", jobs="fast"),
     "openrouter-free":    dict(code=1, see=0, speed=3, prose=2, supply=1, ctx=200,  limit="requests", jobs="main agent"),   # a random free model: may not see
@@ -238,6 +238,7 @@ JOBS = {
     "fast":    dict(speed=3, supply=2, code=1, tokens=2),           # Claude Code's small background jobs (titles)
     "check":   dict(speed=2, supply=2, code=1, spare_best=5, requests=2),   # auto mode's safety check: yes/no answer
     "agent":   dict(code=2, supply=2, speed=1, spare_best=3),   # sub-agents
+    "plan":    dict(code=4, prose=1, supply=1, speed=1),   # the architect sub-agent: strongest coder, one request
     "explore": dict(speed=2, supply=2, code=1, spare_best=5, requests=2),   # the explorer sub-agent: reads a lot, fast
 }
 
@@ -481,6 +482,8 @@ def _job(data, tokens=None):
     asked = data.get("model")
     if asked == "auto-fast":
         return "fast"
+    if asked == "auto-plan":
+        return "plan"
     if asked != "auto-agent" and _is_safety_check(data):
         return "check"
     if _has_image(data.get("messages")):
@@ -1697,7 +1700,7 @@ def _run_policy_after(kwargs, response_obj, ok):
         _policy_log("after_response error (ignored):", repr(e))
 
 
-AUTO_MODELS = ("auto", "auto-fast", "auto-agent")
+AUTO_MODELS = ("auto", "auto-fast", "auto-agent", "auto-plan")
 
 
 class UsageLogger(CustomLogger):

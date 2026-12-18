@@ -104,6 +104,8 @@ Plain Claude Code with a free AI runs out of quota fast and gets stuck when that
 | **Fix hints** | When a build or test fails, the AI gets a one-line hint for that kind of error (missing command, permission, pytest, Node, Python, TypeScript, Rust, Java, Go). | [ECC](https://github.com/affaan-m/ECC) |
 | **Save points** | `/savepoint` writes your progress down, so Pro, Free or Offline can carry on later. | TokenQuest |
 | **Project map with the most-used code** 🆕 | The automatic project map now lists the functions and classes the rest of the project uses most, with line numbers, so the AI opens the right file at the right line instead of exploring. | [aider](https://github.com/Aider-AI/aider) (repo map) |
+| **Map budget for the routed model** 🆕 | `claude-free-map --budget small|medium|large` (or `--tokens N`, `--seconds N`, or `CLAUDE_FREE_MAP_TOKENS`) limits the map so it never exceeds the context of whichever free model reads it. Default output is unchanged. | aider's `--map-tokens` |
+| **Architect agent + `/plan` command** 🆕 | `/plan <task>` delegates to the read-only **architect** sub-agent, which runs on `auto-plan` (the strongest available coder) and returns an ordered, reversible plan before any edits. Aider's architect/editor split, on TokenQuest's routing. | [Aider](https://github.com/Aider-AI/aider) (architect/editor roles) |
 
 **🎒 Everyday tools**
 
@@ -116,6 +118,7 @@ Plain Claude Code with a free AI runs out of quota fast and gets stuck when that
 | **Privacy** | Your e-mail address is removed from every request before it leaves your computer. |
 | **Secrets stay home** 🆕 | API keys, tokens, passwords and private keys in command output (`env`, `cat .env`, a `grep` that finds a key) are hidden before a request goes to a free AI. Your files are not changed. Idea from [token-saver](https://github.com/ppgranger/token-saver). |
 | **Safety net** 🆕 | The few read-only commands that run without asking (`git diff`, `tree`, `date`, `jq`) now ask first when an option would write or read any file, like `git diff --output=~/.bashrc`. |
+| **MCP server: `claude-free-mcp`** 🆕 | Any MCP client (Claude Code, Codex, Cursor) can query TokenQuest's free-quota state: `quota_status` (per-provider remaining), `usage_today` (aggregated by model), `models` (all aliases and real models), `route_preview` (what `auto-plan` / `auto` / `auto-fast` / `auto-agent` would pick for a job). Read-only, no network, stdlib only. |
 | **Energy meter** | See how much free AI is left per provider and when it refills; **NO KEY** when one isn't set up. |
 
 Thanks to the open-source projects [OmniRoute](https://github.com/diegosouzapw/OmniRoute), [ECC](https://github.com/affaan-m/ECC), [rtk](https://github.com/rtk-ai/rtk), [token-saver](https://github.com/ppgranger/token-saver), [Tamp](https://github.com/sliday/tamp), [aider](https://github.com/Aider-AI/aider) and [claude-code-router](https://github.com/musistudio/claude-code-router) for the ideas marked above. The code here is written for TokenQuest; nothing of theirs is bundled.
@@ -460,6 +463,8 @@ Inside your project folder:
 | `claude-make source.md out.pdf` | Turn one Markdown/HTML/CSV file into a finished PDF, Word, PowerPoint, Excel, OpenDocument, web page or image | — |
 | `claude-peek file` | Show any document, image or code file as cheap text (what the free AI uses) | — |
 | `claude-free-map` | Write a compact project map so any Claude finds files in fewer steps | — |
+| `claude-free-map --budget small|medium|large` | Limit the map to a token budget for the routed model | — |
+| `claude-free-mcp` | MCP server: expose quota, usage, models and route preview to any MCP client | — |
 | `/savepoint` | *(inside Claude)* Save your progress to `.claude/PROGRESS.md` | — |
 
 **Save your Pro usage:** start with `claude-free`. If it gets stuck on something hard, open a **new** session with `claude` (Pro).
@@ -575,6 +580,7 @@ Claude Code can talk to any Anthropic-compatible server. `claude-free` points it
 |---|---|---|
 | Main | a normal coding step | good coder with plenty of quota: Munito DeepSeek → Munito GLM → Munito DeepSeek-V4 → Gemini → Nova 2 Lite |
 | **Fix** | the step right after a failed command or test | the **strongest coder** left: Munito DeepSeek → NVIDIA Nemotron 550B → Kilo Nemotron |
+| **Plan** | the architect sub-agent designing a change | the **strongest coder**, one request, no quota penalty: Munito DeepSeek → Kilo Nemotron → Munito GLM → Gemini → Nova 2 Lite |
 | Images | the request has a picture | best at seeing: Gemini → Munito Qwen → Nova Pro → Kilo Muse |
 | Long | a very long conversation | only models that can hold it, best coder first |
 | Write | a document with no tools (`claude-write`) | best writer: Gemini → Munito DeepSeek |

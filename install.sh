@@ -245,7 +245,7 @@ mkdir -p "$BIN" "$HOME/.config/claude-free" "$HOME/.local/share/applications" "$
 install -m 755 "$REPO_DIR"/bin/claude-launcher "$REPO_DIR"/bin/claude-launcher-game "$REPO_DIR"/bin/claude-launcher-classic \
   "$REPO_DIR"/bin/claude-free-usage "$REPO_DIR"/bin/claude-free-statusline "$REPO_DIR"/bin/claude-free-keys \
   "$REPO_DIR"/bin/claude-free-service "$REPO_DIR"/bin/claude-free-splash \
-  "$REPO_DIR"/bin/claude-free-map "$REPO_DIR"/bin/claude-continue "$REPO_DIR"/bin/claude-peek \
+  "$REPO_DIR"/bin/claude-free-map "$REPO_DIR"/bin/claude-free-mcp "$REPO_DIR"/bin/claude-continue "$REPO_DIR"/bin/claude-peek \
   "$REPO_DIR"/bin/claude-make "$REPO_DIR"/bin/claude-write "$REPO_DIR"/bin/claude-free-taskcost "$REPO_DIR"/bin/claude-free-fixpath "$REPO_DIR"/bin/claude-free-check \
   "$REPO_DIR"/bin/claude-free-setup "$REPO_DIR"/bin/claude-search "$BIN/"
 ln -sf "$BIN/claude-launcher" "$BIN/tokenquest"   # `tokenquest` opens the launcher too
@@ -265,8 +265,9 @@ done
 # explorer sub-agent (Free) and the /savepoint command (Pro, Free and Offline; a small text file each)
 mkdir -p "$KEY_DIR/agents"
 cp "$REPO_DIR/config/agents/explorer.md" "$KEY_DIR/agents/explorer.md"
+cp "$REPO_DIR/config/agents/architect.md" "$KEY_DIR/agents/architect.md"   # planner on auto-plan (strongest coder)
 for D in "$HOME/.claude" "$KEY_DIR" "$LOCAL_DIR"; do
-  mkdir -p "$D/commands" && cp "$REPO_DIR/config/commands/savepoint.md" "$D/commands/savepoint.md"
+  mkdir -p "$D/commands" && cp "$REPO_DIR/config/commands/savepoint.md" "$D/commands/savepoint.md" && cp "$REPO_DIR/config/commands/plan.md" "$D/commands/plan.md"
 done
 cp "$REPO_DIR/config/commands/tdd.md" "$KEY_DIR/commands/"
 rm -f "$KEY_DIR/commands/sudo.md"   # /sudo (abliteration.ai) was removed in v3.0

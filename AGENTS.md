@@ -23,11 +23,14 @@ Explain things simply: the user may not be technical.
 
 - `claude-free` passes `--tools Bash,Read,Edit,Write,Glob,Grep,Agent` (override: `CLAUDE_FREE_TOOLS=all` or a list).
   Sub-agents use the `auto-agent` model group (mid-tier). An `explorer` agent lives in `~/.claude-free/agents/`.
+  The `architect` agent (read-only, model: `opus` remapped via `ANTHROPIC_DEFAULT_OPUS_MODEL=auto-plan`) lives in
+  `~/.claude-free/agents/architect.md`; `/plan` command delegates to it.
 - Model choice is per step, by job: `_job()` in `usage_logger.py` picks main, fix (newest tool_result has `is_error`
-  or error text such as a Traceback, "2 failed", "error:"), vision, long, write (no tools), fast, check, agent or
-  explore (system prompt "You are a fast code explorer"). `_ranked()` scores the `STRENGTHS` table with the job's
-  `JOBS` weights (code, see, speed, prose, supply, ctx, and whether quota counts tokens or requests) and skips used-up
-  or busy models. The job is logged as `"kind"` in `usage.log` (absent = main). Edit the tables, not lists.
+  or error text such as a Traceback, "2 failed", "error:"), **plan (auto-plan requested)**, vision, long, write
+  (no tools), fast, check, agent or explore (system prompt "You are a fast code explorer"). `_ranked()` scores the
+  `STRENGTHS` table with the job's `JOBS` weights (code, see, speed, prose, supply, ctx, and whether quota counts
+  tokens or requests) and skips used-up or busy models. The job is logged as `"kind"` in `usage.log` (absent = main).
+  Edit the tables, not lists.
 - The translator removes the `# userEmail` section from requests and logs `cached` prompt tokens in `usage.log`.
 - `/savepoint` (in `~/.claude`, `~/.claude-free`, `~/.claude-local` `commands/`) writes `.claude/PROGRESS.md`.
   `claude-continue [--local|--pro|--private]` continues from it, or builds `.claude/PROGRESS.auto.md` locally
@@ -76,6 +79,11 @@ Explain things simply: the user may not be technical.
 - `claude-free-map --session` is a SessionStart hook (Claude Free): in a git folder or one with >=3 code files it writes
   `~/.claude-free/maps/<name>-<hash>.md` (refreshed after a day) and adds a one-line note via additionalContext.
   `~/.claude-free/maps` is in `additionalDirectories`, so reading it needs no safety check.
+- `claude-free-map --budget small|medium|large`, `--tokens N`, `--seconds N` (or env `CLAUDE_FREE_MAP_TOKENS`) limit
+  the "Key code" section so the map fits the routed model's context. Default (no flags) is byte-identical to v3.3.
+- `claude-free-mcp` is a stdio MCP server (no network, stdlib only) exposing `quota_status`, `usage_today`,
+  `models`, and `route_preview` (what `auto`, `auto-fast`, `auto-agent`, `auto-plan` would pick). Installed to
+  `~/.local/share/claude-free-tools/bin/claude-free-mcp`; any MCP client can query TokenQuest's routing state.
 - `claude-peek`: scanned PDFs are OCR'd (pdftoppm 200 dpi + tesseract, first 10 pages, temp dir); output is cut into
   12K-character parts (`--from N`); `--full` prints everything.
 - `claude-free-setup` lists and installs the optional parts (claude, translator, docs, offline, offline-big, keys);
