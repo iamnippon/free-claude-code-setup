@@ -265,8 +265,9 @@ done
 # explorer sub-agent (Free) and the /savepoint command (Pro, Free and Offline; a small text file each)
 mkdir -p "$KEY_DIR/agents"
 cp "$REPO_DIR/config/agents/explorer.md" "$KEY_DIR/agents/explorer.md"
+cp "$REPO_DIR/config/agents/architect.md" "$KEY_DIR/agents/architect.md"   # planner on auto-plan (strongest coder)
 for D in "$HOME/.claude" "$KEY_DIR" "$LOCAL_DIR"; do
-  mkdir -p "$D/commands" && cp "$REPO_DIR/config/commands/savepoint.md" "$D/commands/savepoint.md"
+  mkdir -p "$D/commands" && cp "$REPO_DIR/config/commands/savepoint.md" "$D/commands/savepoint.md" && cp "$REPO_DIR/config/commands/plan.md" "$D/commands/plan.md"
 done
 cp "$REPO_DIR/config/commands/tdd.md" "$KEY_DIR/commands/"
 rm -f "$KEY_DIR/commands/sudo.md"   # /sudo (abliteration.ai) was removed in v3.0
