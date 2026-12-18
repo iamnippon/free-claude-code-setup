@@ -245,7 +245,7 @@ mkdir -p "$BIN" "$HOME/.config/claude-free" "$HOME/.local/share/applications" "$
 install -m 755 "$REPO_DIR"/bin/claude-launcher "$REPO_DIR"/bin/claude-launcher-game "$REPO_DIR"/bin/claude-launcher-classic \
   "$REPO_DIR"/bin/claude-free-usage "$REPO_DIR"/bin/claude-free-statusline "$REPO_DIR"/bin/claude-free-keys \
   "$REPO_DIR"/bin/claude-free-service "$REPO_DIR"/bin/claude-free-splash \
-  "$REPO_DIR"/bin/claude-free-map "$REPO_DIR"/bin/claude-continue "$REPO_DIR"/bin/claude-peek \
+  "$REPO_DIR"/bin/claude-free-map "$REPO_DIR"/bin/claude-free-mcp "$REPO_DIR"/bin/claude-continue "$REPO_DIR"/bin/claude-peek \
   "$REPO_DIR"/bin/claude-make "$REPO_DIR"/bin/claude-write "$REPO_DIR"/bin/claude-free-taskcost "$REPO_DIR"/bin/claude-free-fixpath "$REPO_DIR"/bin/claude-free-check \
   "$REPO_DIR"/bin/claude-free-setup "$REPO_DIR"/bin/claude-search "$BIN/"
 ln -sf "$BIN/claude-launcher" "$BIN/tokenquest"   # `tokenquest` opens the launcher too
