@@ -482,6 +482,14 @@ def session_hook():
 
 
 def main():
+    if "--help" in sys.argv[1:]:
+        print("Usage: claude-free-map [flags]   (run from the project folder)")
+        print("  --session             session-start hook (reads a project path on stdin, maps+reports it)")
+        print("  --budget small|medium|large   size cap for the key-code section")
+        print("  --tokens N            cap the key-code section at ~N tokens (N*4 chars)")
+        print("  --seconds N           scan time budget for key-code extraction (default 2.5)")
+        print("  env CLAUDE_FREE_MAP_TOKENS=N also caps the key-code section")
+        return
     if "--session" in sys.argv[1:]:
         try:
             session_hook()
