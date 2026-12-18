@@ -63,6 +63,7 @@ class JobTest(Base):
         self.assertEqual(ul._job(self.req(model="auto-fast")), "fast")
         self.assertEqual(ul._job(self.req(tools=None)), "write")
         self.assertEqual(ul._job(self.req(model="auto-agent")), "agent")
+        self.assertEqual(ul._job(self.req(model="auto-plan")), "plan")
         self.assertEqual(ul._job(self.req(model="auto-agent", system="You are a fast code explorer.")), "explore")
         self.assertEqual(ul._job(self.req(tools=None, system="You are a security monitor for an AI agent.")), "check")
         self.assertEqual(ul._job(self.req(messages=[{"role": "user", "content": [picture(), {"type": "text", "text": "?"}]}])), "vision")
@@ -92,6 +93,12 @@ class JobTest(Base):
 
 
 class ChoiceTest(Base):
+    def test_plan_picks_a_strong_coder(self):
+        data = {"model": "auto-plan", "messages": [{"role": "user", "content": "plan it"}]}
+        chosen = ul._choose(data, "plan", None, 1000)
+        self.assertGreaterEqual(ul.STRENGTHS[chosen]["code"], 4)     # strongest coder, not a speed pick
+        self.assertEqual(ul._job(data), "plan")
+
     def test_providers_without_a_key_are_never_chosen(self):
         ul._NO_KEY.update({"munito", "gemini"})
         data = {"model": "auto", "messages": [{"role": "user", "content": "x"}], "tools": TOOLS}
