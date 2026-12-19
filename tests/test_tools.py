@@ -84,6 +84,26 @@ class MapTest(unittest.TestCase):
         self.assertLess(time.time() - t, 6)
         self.assertLessEqual(sum(len(x) + 1 for x in lines), self.map.KEY_CODE_CHARS + 200)
 
+    def test_budget_flags_and_env(self):
+        parse = self.map._parse_budget
+        self.assertEqual(parse([], {}), (None, self.map.KEY_CODE_SECONDS))  # None = map's own default
+        self.assertEqual(parse(["--budget", "nonsense"], {}), (None, self.map.KEY_CODE_SECONDS))
+        small, _ = parse(["--budget", "small"], {})
+        medium, _ = parse(["--budget", "Medium"], {})
+        large, _ = parse(["--budget", "large"], {})
+        self.assertLess(small, medium)
+        self.assertLess(medium, large)
+        self.assertEqual(parse(["--tokens", "250"], {})[0], 1000)
+        self.assertEqual(parse([], {"CLAUDE_FREE_MAP_TOKENS": "500"})[0], 2000)
+        self.assertEqual(parse([], {"CLAUDE_FREE_MAP_TOKENS": "junk"}), (None, self.map.KEY_CODE_SECONDS))
+        self.assertEqual(parse(["--seconds", "7"], {})[1], 7.0)
+
+    def test_small_budget_writes_less_key_code(self):
+        small = "\n".join(self.map.key_code(self.root, seconds=10, budget=2000))
+        large = "\n".join(self.map.key_code(self.root, seconds=10, budget=12000))
+        self.assertLessEqual(len(small), len(large))
+        self.assertLessEqual(len(small), 2200)
+
 
 class BashHookTest(unittest.TestCase):
     def run_hook(self, command, cwd="/home/me/project"):

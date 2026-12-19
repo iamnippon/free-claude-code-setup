@@ -247,7 +247,7 @@ install -m 755 "$REPO_DIR"/bin/claude-launcher "$REPO_DIR"/bin/claude-launcher-g
   "$REPO_DIR"/bin/claude-free-service "$REPO_DIR"/bin/claude-free-splash \
   "$REPO_DIR"/bin/claude-free-map "$REPO_DIR"/bin/claude-continue "$REPO_DIR"/bin/claude-peek \
   "$REPO_DIR"/bin/claude-make "$REPO_DIR"/bin/claude-write "$REPO_DIR"/bin/claude-free-taskcost "$REPO_DIR"/bin/claude-free-fixpath "$REPO_DIR"/bin/claude-free-check \
-  "$REPO_DIR"/bin/claude-free-setup "$REPO_DIR"/bin/claude-search "$BIN/"
+  "$REPO_DIR"/bin/claude-free-setup "$REPO_DIR"/bin/claude-search "$REPO_DIR"/bin/claude-free-mcp "$BIN/"
 ln -sf "$BIN/claude-launcher" "$BIN/tokenquest"   # `tokenquest` opens the launcher too
 cp "$REPO_DIR/config/guide.json" "$HOME/.config/claude-free/guide.json"   # HOW TO USE screens
 cp "$REPO_DIR/VERSION" "$HOME/.config/claude-free/version"

@@ -1,0 +1,208 @@
+#!/usr/bin/env python3
+"""TokenQuest MCP server: quota, models and routing state for any MCP client, over stdio.
+
+    claude mcp add tokenquest -- ~/.local/bin/claude-free-mcp
+
+Reads only local files (usage.log, used-up.json, learned.json and the translator's config.yaml);
+nothing is sent anywhere, and it does not import the translator (no LiteLLM needed), so it starts
+fast under any Python 3. Point it at other locations with CLAUDE_FREE_DIR and CLAUDE_FREE_PROXY_DIR.
+
+Tools:
+  quota_status    today's requests and tokens per provider, plus providers used up for the day
+  models          the model names the translator serves, and the real model behind each
+  route_preview   which models the translator has learned work best for a kind of task
+  usage_recent    the last model attempts from usage.log (ok/failed, tokens, error)
+"""
+import datetime
+import json
+import os
+import re
+import sys
+import time
+
+STATE_DIR = os.environ.get("CLAUDE_FREE_DIR") or os.path.expanduser("~/.claude-free")
+LOG_PATH = os.path.join(STATE_DIR, "usage.log")
+USED_UP_FILE = os.path.join(STATE_DIR, "used-up.json")
+LEARNED_FILE = os.path.join(STATE_DIR, "learned.json")
+KINDS = ("main", "fast", "write", "check", "fix", "vision", "agent", "plan")
+
+
+def _config_path():
+    dirs = []
+    if os.environ.get("CLAUDE_FREE_PROXY_DIR"):
+        dirs.append(os.environ["CLAUDE_FREE_PROXY_DIR"])
+    here = os.path.dirname(os.path.abspath(__file__))
+    dirs += [os.path.join(os.path.dirname(here), "proxy"),
+             os.path.expanduser("~/.local/share/claude-free-proxy"),
+             os.path.expanduser("~/.claude-free/proxy")]
+    for d in dirs:
+        p = os.path.join(d, "config.yaml")
+        if os.path.isfile(p):
+            return p
+    return ""
+
+
+def _models():
+    """[{name, backend}] from config.yaml's model_list (plain parsing, no yaml module needed)."""
+    path = _config_path()
+    out = []
+    if not path:
+        return {"config": None, "models": out}
+    with open(path, encoding="utf-8", errors="replace") as f:
+        for line in f:
+            line = line.split("#", 1)[0]
+            m = re.match(r"\s*-\s*model_name:\s*(\S+)", line)
+            if m:
+                out.append({"name": m.group(1), "backend": ""})
+                continue
+            if out and not out[-1]["backend"]:
+                b = re.search(r"\bmodel:\s*([^,}\s]+)", line)
+                if b:
+                    out[-1]["backend"] = b.group(1)
+    return {"config": path, "models": out}
+
+
+def _entries():
+    try:
+        with open(LOG_PATH, encoding="utf-8", errors="replace") as f:
+            for line in f:
+                try:
+                    yield json.loads(line)
+                except ValueError:
+                    continue
+    except OSError:
+        return
+
+
+def _used_up():
+    try:
+        with open(USED_UP_FILE) as f:
+            d = json.load(f)
+        return {k: v for k, v in d.items() if isinstance(v, (int, float)) and v > time.time()}
+    except Exception:
+        return {}
+
+
+def quota_status():
+    today = datetime.date.today().isoformat()
+    agg = {}
+    for e in _entries():
+        if not str(e.get("t", "")).startswith(today):
+            continue
+        a = agg.setdefault(e.get("provider") or "?", {"requests": 0, "failed": 0, "in": 0, "out": 0, "cached": 0})
+        a["requests"] += 1
+        if not e.get("ok"):
+            a["failed"] += 1
+        for k in ("in", "out", "cached"):
+            a[k] += e.get(k) or 0
+    used = _used_up()
+    return {"date": today, "state_dir": STATE_DIR,
+            "providers": [{"provider": p, **agg[p]} for p in sorted(agg)],
+            "used_up_for_the_day": {k: datetime.datetime.fromtimestamp(v).strftime("%H:%M") for k, v in sorted(used.items())}}
+
+
+def route_preview(kind="main"):
+    """Best-learned models for a task kind, from learned.json (ok rate, then speed)."""
+    kind = (kind or "main").lower()
+    if kind not in KINDS:
+        return {"error": f"unknown kind {kind!r}; use one of: {', '.join(KINDS)}"}
+    used = _used_up()
+    try:
+        with open(LEARNED_FILE) as f:
+            data = json.load(f)
+    except Exception:
+        data = {}
+    rows = []
+    for key, v in (data.get("models") or {}).items():
+        group = key.split("|", 1)[-1]
+        provider = re.split(r"[-_]", group, maxsplit=1)[0]
+        if group in used or provider in used:
+            continue          # used up for the day
+        rows.append({"group": group, "kind": key.split("|", 1)[0], "ok_rate": round(v.get("ok", 0), 3),
+                     "avg_seconds": round(v["secs"], 1) if v.get("n_secs") else None,
+                     "uses": v.get("n_ok", 0)})
+    rows = [r for r in rows if r["kind"] == kind] or rows   # fall back to all kinds
+    rows.sort(key=lambda r: (-r["ok_rate"], r["avg_seconds"] if r["avg_seconds"] is not None else 9e9))
+    return {"kind": kind, "learned_from": LEARNED_FILE, "ranking": rows[:5],
+            "note": "a recommendation from past results on this computer, not a guarantee"}
+
+
+def usage_recent(limit=10):
+    try:
+        limit = max(1, min(int(limit or 10), 50))
+    except (TypeError, ValueError):
+        limit = 10
+    tail = list(_entries())[-limit:]
+    return {"log": LOG_PATH, "entries": [
+        {k: e.get(k) for k in ("t", "group", "provider", "model", "in", "out", "cached", "ok", "err", "kind")}
+        for e in tail]}
+
+
+TOOLS = [
+    {"name": "quota_status", "description": "Today's requests and tokens per provider, and which providers are used up for the day (TokenQuest state).",
+     "inputSchema": {"type": "object", "properties": {}}},
+    {"name": "models", "description": "The model names the TokenQuest translator serves, and the real model behind each.",
+     "inputSchema": {"type": "object", "properties": {}}},
+    {"name": "route_preview", "description": "Which models TokenQuest has learned work best for a kind of task.",
+     "inputSchema": {"type": "object", "properties": {
+         "kind": {"type": "string", "enum": list(KINDS), "description": "task kind (default main)"}}}},
+    {"name": "usage_recent", "description": "The last model attempts from TokenQuest's usage log.",
+     "inputSchema": {"type": "object", "properties": {"limit": {"type": "integer", "minimum": 1, "maximum": 50}}}},
+]
+
+
+def _result(value, is_error=False):
+    text = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False, indent=2)
+    return {"content": [{"type": "text", "text": text}], "isError": is_error}
+
+
+def handle(msg):
+    method = msg.get("method") or ""
+    if method == "initialize":
+        p = msg.get("params") or {}
+        return {"protocolVersion": p.get("protocolVersion") or "2024-11-05",
+                "capabilities": {"tools": {}},
+                "serverInfo": {"name": "tokenquest", "version": "3.4"}}
+    if method == "ping":
+        return {}
+    if method == "tools/list":
+        return {"tools": TOOLS}
+    if method == "tools/call":
+        p = msg.get("params") or {}
+        name, args = p.get("name"), p.get("arguments") or {}
+        fn = {"quota_status": quota_status, "models": _models,
+              "route_preview": route_preview, "usage_recent": usage_recent}.get(name)
+        if not fn:
+            return _result(f"Unknown tool: {name}", is_error=True)
+        try:
+            return _result(fn(**args))
+        except Exception as e:                     # never crash the server on one bad call
+            return _result(f"{type(e).__name__}: {e}", is_error=True)
+    if method.startswith("notifications/"):
+        return None
+    raise KeyError(method)
+
+
+def main():
+    for line in sys.stdin:
+        line = line.strip()
+        if not line:
+            continue
+        msg = None
+        try:
+            msg = json.loads(line)
+            resp = handle(msg)
+        except KeyError as e:
+            resp = {"error": {"code": -32601, "message": f"Method not found: {e.args[0]}"}}
+        except Exception as e:
+            resp = {"error": {"code": -32603, "message": f"{type(e).__name__}: {e}"}}
+        if msg is None:                          # unparseable line
+            resp = {"error": {"code": -32700, "message": "Parse error"}}
+        if resp is not None and (not msg or msg.get("id") is not None):
+            body = {"jsonrpc": "2.0", "id": msg.get("id") if msg else None}
+            body["error" if "error" in resp else "result"] = resp["error"] if "error" in resp else resp
+            print(json.dumps(body), flush=True)
+
+
+if __name__ == "__main__":
+    main()

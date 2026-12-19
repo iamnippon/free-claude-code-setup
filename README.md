@@ -1,6 +1,6 @@
 # TokenQuest: free AI coding for Claude Code. Almost 1 billion free tokens a month, no credit card 🎮
 
-[![Version 3.2](https://img.shields.io/badge/version-3.2-39ff88)](https://github.com/iamnippon/tokenquest/releases) [![MIT licence](https://img.shields.io/badge/licence-MIT-blue)](LICENSE) [![Tests](https://github.com/iamnippon/tokenquest/actions/workflows/install-test.yml/badge.svg)](https://github.com/iamnippon/tokenquest/actions/workflows/install-test.yml) ![Linux · macOS · Windows](https://img.shields.io/badge/runs%20on-Linux%20%C2%B7%20macOS%20%C2%B7%20Windows-ffd166) ![No credit card](https://img.shields.io/badge/credit%20card-not%20needed-ff9f1c)
+[![Version 3.4](https://img.shields.io/badge/version-3.4-39ff88)](https://github.com/iamnippon/tokenquest/releases) [![MIT licence](https://img.shields.io/badge/licence-MIT-blue)](LICENSE) [![Tests](https://github.com/iamnippon/tokenquest/actions/workflows/install-test.yml/badge.svg)](https://github.com/iamnippon/tokenquest/actions/workflows/install-test.yml) ![Linux · macOS · Windows](https://img.shields.io/badge/runs%20on-Linux%20%C2%B7%20macOS%20%C2%B7%20Windows-ffd166) ![No credit card](https://img.shields.io/badge/credit%20card-not%20needed-ff9f1c)
 
 **TokenQuest** lets you use **Claude Code** (the AI coding assistant) with **8 free AI providers**, or completely **offline**, from a game-style launcher. **No credit card, no paid plan.** Your **Claude Pro** login stays separate, so you save Pro for the hard work.
 
@@ -19,8 +19,9 @@
 
 <sub>▶ [Watch a real task from start to finish](docs/demo.mp4) (recorded with version 2, before the new name)</sub>
 
-### 🆕 New in 3.3, 3.2, 3.1 and 3.0
+### 🆕 New in 3.4, 3.3, 3.2 and 3.1
 
+- **3.4: your map, your size, and an MCP server.** `claude-free-map --budget small|medium|large` (or `--tokens N`, `--seconds N`) writes a project map that fits the AI and the session you have; the automatic map is unchanged. `claude-free-mcp` answers quota, model and routing questions from any MCP client. [Details](#version-34-your-map-your-size-mcp)
 - **3.3: smarter backups, more token saving, safer.** When an AI fails, the backups are chosen for that request (with a key, not busy, able to see your picture), and every failed try is remembered. Search results, file lists, error traces and JSON are sent shorter; keys and passwords in command output never leave your computer; an old pasted screenshot stops tying you to a weaker AI; the project map lists the most-used code with line numbers; the status line no longer slows down in long sessions; optional rules of your own (`policy.py`). [Details](#version-33-smarter-backups-more-saving-safer)
 - **3.2: it learns which AI works best on your computer** and picks that one first. See [Power boosts](#-power-boosts-what-tokenquest-adds-to-claude-code).
 - **3.1, Windows fixes:** the Claude terminal no longer closes by itself after a few seconds, and updating cleanly replaces the old version without using more space each time. [Details](#version-31-windows-fixes)
@@ -459,7 +460,8 @@ Inside your project folder:
 | `claude-write "3-page essay on …" essay.pdf` | Write a whole document with **one** cheap request (PDF, Word, slides, Excel); fits page counts | — |
 | `claude-make source.md out.pdf` | Turn one Markdown/HTML/CSV file into a finished PDF, Word, PowerPoint, Excel, OpenDocument, web page or image | — |
 | `claude-peek file` | Show any document, image or code file as cheap text (what the free AI uses) | — |
-| `claude-free-map` | Write a compact project map so any Claude finds files in fewer steps | — |
+| `claude-free-map` | Write a compact project map so any Claude finds files in fewer steps (`--budget small\|medium\|large`, `--tokens N`) | — |
+| `claude-free-mcp` | MCP server: today's quota, configured models and routing advice for any MCP client | — |
 | `/savepoint` | *(inside Claude)* Save your progress to `.claude/PROGRESS.md` | — |
 
 **Save your Pro usage:** start with `claude-free`. If it gets stuck on something hard, open a **new** session with `claude` (Pro).
@@ -505,7 +507,7 @@ Every step Claude takes re-sends its instructions and tool list before your actu
 - **Documents with one request: `claude-write`.** `claude-write "3-page essay on AI's contribution to humanity" essay.pdf` sends one short request (no agent loop, no tool list, hidden "thinking" switched off), then builds the file. Measured: **a 3-page essay in ~1,500 tokens and 14 s**, versus ~42,000 through Claude Free. Page counts are fitted exactly by adjusting the text size slightly (`claude-make --pages 3`), at no token cost. Claude Free uses it by itself for standalone documents (~15,000 tokens).
 - **Documents in a few steps.** Asked for a PDF, Word file, slides or a spreadsheet, the free AI writes the content once as simple Markdown and runs `claude-make`, which builds the finished file (clean styling, page or slide count reported). No checking fonts or installed tools first, no safety checks. Measured (Claude Free, auto mode): a **3-page PDF** in 6 steps, 28 s, ~48K tokens sent (81% cached), 0 safety checks; a **6-slide PowerPoint** with speaker notes in 4 steps, 14 s. Before, a similar PDF request used ~242K tokens and never produced the file.
 - **Code without waste.** The free AI is told to change files with Edit instead of rewriting them, and to write big files in parts, so a failed reply loses little. Measured: a tested Python to-do app in 4 steps, 30 s (only running the code is safety-checked).
-- **Project map, automatically.** When Claude Free starts in a project (a git folder or one with code files), it makes a compact map (stack, the most-used functions and classes with their line numbers, folders, files with sizes) in `~/.claude-free/maps/`, outside your project, and tells the AI where it is: one short note instead of many exploring steps. It refreshes once a day and takes well under a second. `claude-free-map` still writes a map into the project itself if you want one for Pro and Offline too.
+- **Project map, automatically.** When Claude Free starts in a project (a git folder or one with code files), it makes a compact map (stack, the most-used functions and classes with their line numbers, folders, files with sizes) in `~/.claude-free/maps/`, outside your project, and tells the AI where it is: one short note instead of many exploring steps. It refreshes once a day and takes well under a second. `claude-free-map` still writes a map into the project itself if you want one for Pro and Offline too; from 3.4, `--budget small|medium|large` (or `--tokens N`, `--seconds N`) sets how much it writes.
 - **Scanned PDFs are read by OCR inside `claude-peek`** (first 10 pages), so the AI no longer opens 5–7 MB page pictures or runs OCR tools itself (that caused failed requests and safety checks).
 - **`claude-peek` output comes in parts of ~12K characters** (under Claude Free's 15K command-output limit), so nothing is cut off, saved to a file and read twice. The last line says how to get the next part.
 - **JSON is read with `jq`** (pre-allowed) instead of `python3 -c`, which needed a ~35K-token safety check each time.
@@ -606,6 +608,10 @@ TokenQuest is an independent project. It is not made by, or affiliated with, Ant
 ---
 
 ## Version history
+
+### Version 3.4: your map, your size, MCP
+- **`claude-free-map` fits the job.** New `--budget small|medium|large` presets (about 2K, 6K and 12K characters), plus `--tokens N` and `--seconds N` for exact limits and `CLAUDE_FREE_MAP_TOKENS` in the translator's environment. The automatic session map keeps its old default, so existing maps and caches are unchanged.
+- **New `claude-free-mcp`: TokenQuest over MCP.** A small stdio server, standard library only (no LiteLLM, starts in milliseconds), that answers `quota_status` (today's requests and tokens per provider, and which providers are used up), `models` (served names and the real model behind each), `route_preview` (which models have worked best for a kind of task) and `usage_recent` (the last attempts). Read-only, local files only: it sends nothing anywhere. Add it with `claude mcp add tokenquest -- ~/.local/bin/claude-free-mcp`.
 
 ### Version 3.3: smarter backups, more saving, safer
 - **Backups chosen for each request.** When the chosen AI fails, the translator no longer walks fixed lists that tried AIs you have no key for, AIs that were busy or used up, text-only AIs for pictures and small AIs for long conversations. Each request now carries its own short list of backups (at most 4, at most 2 per provider) that can take it right now.

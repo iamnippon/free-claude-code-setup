@@ -140,6 +140,17 @@ Explain things simply: the user may not be technical.
   numbers (`key_code`: regex definitions per language, PageRank over "file uses a name defined in file", <= 6,000
   chars, <= 12 per file, test files and nested functions left out; 2.5 s time limit in `--session`).
 
+## Version 3.4: map budget and MCP
+
+- `bin/claude-free-map` takes `--budget small|medium|large` (2K/6K/12K chars), `--tokens N` (N×4 chars) and
+  `--seconds N` for the code scan; `_parse_budget()` reads the flags and `CLAUDE_FREE_MAP_TOKENS`. The `--session` hook
+  calls it with no flags, so the automatic map keeps its 6,000-character default.
+- `bin/claude-free-mcp` is a stdio MCP server (standard library only, no LiteLLM): `quota_status`, `models`,
+  `route_preview`, `usage_recent`. It reads `usage.log`, `used-up.json`, `learned.json` and the translator's
+  `config.yaml` (found via `CLAUDE_FREE_PROXY_DIR`, the repo's `proxy/` or `~/.local/share/claude-free-proxy`) and
+  writes nothing. Register it with `claude mcp add tokenquest -- ~/.local/bin/claude-free-mcp`. Tests feed it fake
+  state files and talk JSON-RPC over a pipe (`tests/test_mcp.py`).
+
 ## Version 3.3: routing, safety and tests
 
 - Per-request fallbacks: for auto/auto-fast/auto-agent the pre-call hook sets `data["fallbacks"] = [{chosen: [...]}]`
